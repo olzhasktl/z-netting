@@ -1,0 +1,3 @@
+invoice_id,debtor,creditor,amount_atomic,token
+INV-01,A,B,10000000,b3ccf605eaed66cfc36cb0cdcf394509
+INV-03,C,A,9000000,33333333333333333333333333333333
