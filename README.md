@@ -2,6 +2,18 @@
 
 Private reconciliation before multilateral netting, settled with one shielded Zcash testnet payment.
 
+**In short**
+
+- **Problem.** Companies in a group owe each other in a cycle and pay every invoice in full. An earlier payment that the accounting export does not show yet gets paid twice.
+- **What it does.** Each company checks its own ledger and wallet locally and sends only one signed net balance. All three sign one netting act, and the remainder is paid with one shielded Zcash payment whose memo carries the hash of the signed plan.
+- **Result in the demo.** Three open invoices worth ≈ $165.60 (0.276 TAZ) are cleared with one payment of ≈ $3.60 (0.006 TAZ): 97.83% less money moved. TAZ is test ZEC; dollars use a reference rate of $600 per ZEC.
+- **Proof on testnet.** The advance [`d0594569...`](https://testnet.zecblock.com/tx/d0594569d357f1846a7ac42d62365f30dfe72ea84fac418658d90df4daf0c481) and the settlement [`baf143df...`](https://testnet.zecblock.com/tx/baf143df683357634889d5fdcca06240bb590f7381c715d85ca3384be55b655b) were sent from Zingo testnet wallets and settled through this app; see [Testnet run](#testnet-run-20-december-2026).
+- **Privacy.** The coordinator receives three signed net balances, not invoices, company IDs or earlier payments; on chain, amounts and memos are shielded.
+
+![Dashboard of Astana Construction: open payables and receivables, the netting proposal, and the savings card showing about $165.60 in three payments replaced by one payment of about $3.60](docs/dashboard.png)
+
+**Run it:** `git clone https://github.com/olzhasktl/z-netting.git && cd z-netting && npm ci && npm run build && npm start`, then open http://127.0.0.1:8787. Without wallets configured, the workspace runs in a clearly labelled Simulation; for testnet, see [Installation](#installation).
+
 Zcash Build Weekend Kazakhstan, 20 December 2026. Category: Payments, Finance & Commerce.
 
 ## Team
@@ -27,7 +39,7 @@ Z-Netting fixes that before any money moves:
 | Supply recorded the 0.004 advance, Builder did not | -0.010 | +0.006 | 0 (blocked: unbalanced) |
 | Both recorded the same 0.004 | -0.006 | +0.006 | 0 |
 
-Invoices total 0.280 TAZ; 0.004 was paid earlier; 0.270 is netted; 0.006 remains to transfer. That is 97.83% less transfer volume than the open balance, fees not included. All amounts are testnet TAZ; there are no exchange rates.
+Invoices total 0.280 TAZ; 0.004 was paid earlier; 0.270 is netted; 0.006 remains to transfer. That is 97.83% less transfer volume than the open balance, fees not included. All amounts are testnet TAZ; the dollar figures in the app are display only, at a reference rate.
 
 ### Business workspace
 
@@ -37,7 +49,7 @@ TAZ is test ZEC and has no market price. Next to TAZ amounts the workspace shows
 
 1. **Import.** Upload a CSV export of open payables and receivables (comma or semicolon, UTF-8 with or without BOM, English or Russian headers). A preview shows rows, counterparties, totals and errors by line before anything is saved. A file with any invalid row is not imported.
 2. **Match.** Each document is compared with the counterparty's own row for the same document number. Statuses: Matched, Disputed (amounts differ, or an earlier payment is recorded on one side only), Pending (the counterparty has joined but not uploaded its ledger), Not connected (the counterparty has not joined), Excluded and Settled. Payments link to a document only through their memo token, never by amount.
-3. **Discover.** Matched documents that form a cycle become a netting proposal: for Astana Construction, 0.090 TAZ can be offset and 0.006 TAZ is left to pay. Until every wallet is checked, the figure is labelled an estimate.
+3. **Discover.** Matched documents that form a cycle become a netting proposal: for Astana Construction, 0.090 TAZ can be offset and 0.006 TAZ is left to pay. The dashboard compares the group's payments without and with netting. Until every wallet is checked, the figure is labelled an estimate, and the Netting page says which companies still have to check their wallets.
 4. **Approve and settle.** **Send for signature** turns the proposal into a netting act, shown as a checklist (balances signed, act approved, payment sent, receipt confirmed) with the next action for each company. Under the hood it is an ordinary round (the same signed protocol as below) with three app keys in this browser. It is a real testnet round whenever the server has B's address (`ZN_B_ADDRESS`); only a copy without wallets falls back to a clearly labelled Simulation. When the round reaches Recipient confirmed, the workspace exports the settlement record, verifies every signature locally, and only then marks the selected documents Settled. Astana Construction is left with 0.024 TAZ payable (Almaty Steel, disputed) and 0.016 TAZ receivable (City Development, not connected).
 
 The original three-company walkthrough and the manual round screens stay available under **Advanced / open existing round** (`#/walkthrough`).
