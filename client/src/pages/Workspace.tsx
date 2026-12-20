@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ledgerTotals, type DiscoveryPayment, type Obligation, type ObligationStatus, type Opportunity } from '../../../shared/discovery.js';
 import { isHex64 } from '../../../shared/encoding.js';
 import { ADVANCE_MEMO_RE, NETWORK, PARTIES, type Party } from '../../../shared/netting.js';
 import { verifyRecord, type SettlementRecord } from '../../../shared/record.js';
 import { parseAmount } from '../../../shared/zip321.js';
-import { api, STATUS_LABEL, type Status } from '../api';
+import { api } from '../api';
 import { AS_OF, companyName, DIRECTORY } from '../business/demoData';
 import { SAMPLE_CSV, TOKENS } from '../business/samples';
 import { startApprovals } from '../business/startRound';
@@ -12,10 +12,15 @@ import { useDemoState, type DemoState, type SettleMode, type StartedRound } from
 import { SIMULATED_ADVANCE } from '../fixtures';
 import { parseBusinessCsv, TEMPLATE_HEADER, type ImportResult } from '../ledger/businessImport';
 import { Network, type EdgeSpec } from '../Network';
-import { applyCompanyNames, ErrorLine, errText, Json, Panel, Shell, taz, type Tone } from '../ui';
+import { applyCompanyNames, ErrorLine, errText, Json, Logo, Panel, taz, type Tone } from '../ui';
 
-type Tab = 'overview' | 'obligations' | 'opportunities' | 'settlements';
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['obligations', 'Obligations'], ['opportunities', 'Opportunities'], ['settlements', 'Settlements']];
+type Tab = 'overview' | 'obligations' | 'payments' | 'netting';
+const TABS: [Tab, string, string][] = [
+  ['overview', 'Dashboard', 'Balances and what needs your attention'],
+  ['obligations', 'Documents', 'Open invoices from your accounting export, reconciled with counterparties'],
+  ['payments', 'Payments', 'Earlier shielded payments, reconciled with your own wallet'],
+  ['netting', 'Netting', 'Proposals and netting acts signed by all members'],
+];
 
 const STATUS_TEXT: Record<ObligationStatus, string> = {
   matched: 'Matched', disputed: 'Disputed', pending: 'Pending', not_connected: 'Not connected', excluded: 'Excluded', settled: 'Settled',
@@ -65,51 +70,63 @@ export function Workspace() {
   };
 
   const tone: Tone = mine.some((o) => o.status === 'disputed') && !opp ? 'coral' : opp?.executable || settledRound ? 'mint' : 'amber';
-  const ctx = { state, update, me: me.bin, mine, opp, opportunities, setError, setTab, settledRound, mode, testnetAvailable };
+  const [showGraph, setShowGraph] = useState(false);
+  const ctx = { state, update, me: me.bin, mine, opp, opportunities, setError, setTab, settledRound, mode, testnetAvailable, showGraph };
+  const openActs = state.rounds.filter((r) => !r.applied && !['rejected', 'verification_failed'].includes(r.status)).length;
+  const page = TABS.find(([t]) => t === tab)!;
 
   return (
-    <Shell tone={tone} progress={progressOf(state, me.bin, opp)} count={`${me.name} / ${COMPANY_STATUS[me.status]}`}
-      meta={
-        <>
-          <span>BIN {me.bin}</span><span className="sep">/</span><span>As of 20.12.2026</span><span className="sep">/</span>
-          <span className="flag-sim">Business demo / synthetic companies</span>
-          <label className="role-switch">Settlement
+    <div className={`app tone-${tone}`}>
+      <aside className="sidebar">
+        <a className="brand" href="#/"><Logo />Z-Netting</a>
+        <nav className="nav">
+          {TABS.map(([t, label]) => (
+            <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+              {label}{t === 'netting' && (opp?.executable || openActs > 0) && <span className="badge">{openActs || 1}</span>}
+            </button>
+          ))}
+        </nav>
+        <details className="demo-panel">
+          <summary>Demo controls</summary>
+          <p className="hint">One browser holds all three synthetic companies so a presenter can switch between them. In a real group each company sees only its own rows.</p>
+          <label className="field">Settlement
             <select value={mode} onChange={(e) => switchMode(e.target.value as SettleMode)}>
               <option value="simulation">Simulation</option>
               <option value="testnet" disabled={!testnetAvailable && mode !== 'testnet'}>Testnet{testnetAvailable ? '' : ' (not configured)'}</option>
             </select>
           </label>
-          <label className="role-switch">View as
-            <select value={state.activeBin} onChange={(e) => update((s) => ({ ...s, activeBin: e.target.value }))}>
+          <label className="check-line"><input type="checkbox" checked={state.almatyResponse} onChange={(e) => update((s) => ({ ...s, almatyResponse: e.target.checked }))} />Almaty Steel answers on INV-04</label>
+          <label className="check-line"><input type="checkbox" checked={showGraph} onChange={(e) => setShowGraph(e.target.checked)} />Show the whole cycle as a graph</label>
+          <button className="danger small" onClick={() => { if (confirm_('Clear all demo ledgers, payments and netting acts in this browser?')) reset(); }}>Clear demo data</button>
+          <a className="advanced" href="#/walkthrough">Advanced / open existing round</a>
+        </details>
+      </aside>
+      <div className="app-main">
+        <header className="app-top">
+          <label className="company-switch">
+            <select value={state.activeBin} onChange={(e) => update((s) => ({ ...s, activeBin: e.target.value }))} aria-label="Company">
               {DIRECTORY.filter((d) => d.role).map((d) => <option key={d.bin} value={d.bin}>{d.name}</option>)}
             </select>
           </label>
-        </>
-      }>
-      <div className="ws-head enter" key={me.bin}>
-        <div className="eyebrow"><span>Finance manager</span><span className="sep">/</span><span>{me.name}</span></div>
-        <h1 className="headline compact">Which invoices can we clear<span className="second">without paying twice?</span></h1>
-        <p className="hint">Demo context: this browser holds all three synthetic ledgers so one presenter can switch roles. In a real group each company sees only its own rows.</p>
+          <div className="top-meta">
+            <span>BIN {me.bin}</span>
+            <span>Chief accountant</span>
+            <span>As of 20.12.2026</span>
+            <span className={mode === 'testnet' ? 'flag-net' : 'flag-sim'}>{mode === 'testnet' ? 'Testnet TAZ' : 'Simulation'}</span>
+            <span className="flag-sim">Synthetic companies</span>
+          </div>
+        </header>
+        <main className="app-content" key={me.bin + tab}>
+          <div className="page-title"><h2>{page[1]}</h2><p>{page[2]}</p></div>
+          <ErrorLine error={error} />
+          {tab === 'overview' && <Overview {...ctx} />}
+          {tab === 'obligations' && <Obligations {...ctx} />}
+          {tab === 'payments' && <div className="ws-narrow enter"><PaymentsPanel {...ctx} /></div>}
+          {tab === 'netting' && <Netting {...ctx} />}
+        </main>
       </div>
-      <div className="tabs ws-tabs" role="tablist">
-        {TABS.map(([t, label]) => <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{label}</button>)}
-        <a className="advanced" href="#/walkthrough">Advanced / open existing round</a>
-      </div>
-      <ErrorLine error={error} />
-      {tab === 'overview' && <Overview {...ctx} />}
-      {tab === 'obligations' && <Obligations {...ctx} reset={reset} />}
-      {tab === 'opportunities' && <Opportunities {...ctx} />}
-      {tab === 'settlements' && <Settlements {...ctx} />}
-    </Shell>
+    </div>
   );
-}
-
-function progressOf(state: DemoState, bin: string, opp: Opportunity | null) {
-  if (!state.snapshots[bin]) return 0.1;
-  if (state.rounds.some((r) => r.applied)) return 1;
-  if (state.rounds.length) return 0.8;
-  if (opp?.executable) return 0.6;
-  return 0.35;
 }
 
 interface Ctx {
@@ -124,6 +141,7 @@ interface Ctx {
   settledRound: StartedRound | undefined;
   mode: SettleMode;
   testnetAvailable: boolean;
+  showGraph: boolean;
 }
 
 function Kpi({ label, value, note, tone }: { label: string; value: string; note: string; tone?: string }) {
@@ -137,7 +155,7 @@ function Kpi({ label, value, note, tone }: { label: string; value: string; note:
 }
 
 function Overview(ctx: Ctx) {
-  const { state, me, mine, opp, setTab, update, settledRound } = ctx;
+  const { state, me, mine, opp, setTab, settledRound } = ctx;
   const totals = ledgerTotals(me, mine);
   const hasLedger = !!state.snapshots[me];
   if (!hasLedger) {
@@ -154,24 +172,21 @@ function Overview(ctx: Ctx) {
     );
   }
   const offset = opp ? opp.offsetPerCompany : '0';
+  const due = opp ? BigInt(opp.positions[me] ?? '0') : 0n;
   return (
     <div className="enter">
-      <div className="kpis">
-        <Kpi label="Payables" value={taz(totals.payables)} note="Per your ledger, minus your confirmed payments" />
-        <Kpi label="Receivables" value={taz(totals.receivables)} note="Per your ledger; not all confirmed by counterparties" />
-        <Kpi label="Eligible for offset" value={taz(offset)} tone={opp?.executable ? 'ok' : opp ? 'warn' : ''} note={opp ? (opp.executable ? 'Selected documents in one cycle' : 'Estimate only') : 'No cycle found yet'} />
+      <div className="kpis kpis-4">
+        <Kpi label="Payables" value={taz(totals.payables)} note="Per your ledger, minus confirmed payments" />
+        <Kpi label="Receivables" value={taz(totals.receivables)} note="Per your ledger" />
+        <Kpi label="Can be offset" value={taz(offset)} tone={opp?.executable ? 'ok' : opp ? 'warn' : ''} note={opp ? (opp.executable ? 'Matched documents in one cycle' : 'Estimate, see the proposal') : 'No netting cycle yet'} />
+        <Kpi label="To pay after netting" value={taz((due < 0n ? -due : 0n).toString())} note={opp ? 'For the documents in the proposal' : 'No proposal yet'} />
       </div>
       <div className="ws-grid">
         <div className="ws-col">
           {settledRound && !opp ? <SettledCard round={settledRound} me={me} /> : <OpportunityCard {...ctx} />}
-          <PaymentsPanel {...ctx} />
         </div>
         <div className="ws-col">
           <ObligationTable rows={mine} me={me} compact />
-          <label className="check-line small-note">
-            <input type="checkbox" checked={state.almatyResponse} onChange={(e) => update((s) => ({ ...s, almatyResponse: e.target.checked }))} />
-            Use the synthetic counterpart response from Almaty Steel for INV-04
-          </label>
         </div>
       </div>
     </div>
@@ -189,8 +204,8 @@ function OpportunityCard({ opp, me, mine, state, update, setTab }: Ctx) {
   if (!opp) {
     const disputed = mine.filter((o) => o.status === 'disputed');
     return (
-      <Panel title="Netting opportunity" right={<span className="bad">none yet</span>}>
-        <p className="sub">No cycle with matched documents includes {companyName(me)}.<span className="soft">{disputed.length ? `Blocked by ${disputed.map((o) => `${o.documentNo}: ${o.reason}`).join(' ')}` : 'Counterparties may still need to upload or confirm documents.'}</span></p>
+      <Panel title="Netting proposal" right={<span className="bad">none yet</span>}>
+        <p className="sub">No cycle of matched documents includes {companyName(me)}.<span className="soft">{disputed.length ? `Blocked by ${disputed.map((o) => `${o.documentNo}: ${o.reason}`).join(' ')}` : 'Counterparties may still need to upload or confirm documents.'}</span></p>
       </Panel>
     );
   }
@@ -198,7 +213,7 @@ function OpportunityCard({ opp, me, mine, state, update, setTab }: Ctx) {
   const round = [...state.rounds].reverse().find((r) => r.oppId === opp.id);
   return (
     <section className={`panel opp ${opp.executable ? 'opp-ready' : ''}`}>
-      <div className="panel-head"><span>Netting opportunity / selected documents</span><span className={opp.executable ? 'ok' : 'warn'}>{opp.executable ? 'ready for approval' : 'estimate only'}</span></div>
+      <div className="panel-head"><span>Netting proposal</span><span className={opp.executable ? 'ok' : 'warn'}>{opp.executable ? 'ready to sign' : 'estimate only'}</span></div>
       <div className="opp-figures">
         <div><div className="opp-big ok">{taz(opp.offsetPerCompany)} TAZ</div><div className="label">can be offset</div></div>
         <div><div className={`opp-big ${rest.tone}`}>{rest.text.replace(/ TAZ.*/, ' TAZ')}</div><div className="label">{rest.text.replace(/^[\d.]+ TAZ /, '')}</div></div>
@@ -213,9 +228,10 @@ function OpportunityCard({ opp, me, mine, state, update, setTab }: Ctx) {
         ))}
       </ul>
       {opp.blockers.map((b) => <p key={b} className="hint warn">{b}</p>)}
-      {round && <p className="hint">Round {round.roundId.slice(0, 8)}: {STATUS_LABEL[round.status as Status] ?? round.status}</p>}
+      {round && <p className="hint">Netting act {round.roundId.slice(0, 8)}: {actStatus(round)}</p>}
       <div className="frame-actions">
-        <button className="primary" onClick={() => setTab('opportunities')}>Review opportunity</button>
+        <button className="primary" onClick={() => setTab('netting')}>Review proposal</button>
+        {opp.blockers.some((b) => b.startsWith('Estimate only')) && <button onClick={() => setTab('payments')}>Reconcile payments</button>}
         <button className="ghost" onClick={() => update((s) => ({ ...s, declined: [...s.declined, opp.id] }))}>Decline</button>
       </div>
     </section>
@@ -225,7 +241,7 @@ function OpportunityCard({ opp, me, mine, state, update, setTab }: Ctx) {
 function SettledCard({ round, me }: { round: StartedRound; me: string }) {
   return (
     <section className="panel opp opp-ready">
-      <div className="panel-head"><span>{round.mode === 'testnet' ? 'Testnet settlement' : 'Simulated settlement'}</span><span className="ok">closed once</span></div>
+      <div className="panel-head"><span>Netting act {round.roundId.slice(0, 8)} / {round.mode === 'testnet' ? 'testnet settlement' : 'simulated settlement'}</span><span className="ok">closed</span></div>
       <div className="opp-figures">
         <div><div className="opp-big ok">{round.keys.length} documents</div><div className="label">closed by the signed plan</div></div>
         <div><div className="opp-big">{taz((BigInt(round.positions[me] ?? '0') < 0n ? -BigInt(round.positions[me]) : BigInt(round.positions[me] ?? '0')).toString())} TAZ</div><div className="label">{BigInt(round.positions[me] ?? '0') < 0n ? 'paid in one transfer' : BigInt(round.positions[me] ?? '0') > 0n ? 'received' : 'no transfer'}</div></div>
@@ -276,7 +292,7 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
   const remove = (txid: string) => update((s) => ({ ...s, payments: { ...s.payments, [me]: (s.payments[me] ?? []).filter((r) => r.txid !== txid) } }));
   const checked = !!state.walletChecked[me];
   return (
-    <Panel title={`${companyName(me)} / wallet check`} right={checked ? <span className="ok">payments checked</span> : <span className="warn">not checked</span>}>
+    <Panel title="Wallet reconciliation" right={checked ? <span className="ok">payments checked</span> : <span className="warn">not checked</span>}>
       {records.length === 0 && <p className="hint">No earlier shielded payments recorded.</p>}
       {records.map((r) => (
         <div key={r.txid} className="pay-line">
@@ -351,8 +367,8 @@ function InviteText({ cp, me }: { cp: string; me: string }) {
   return <button className="small" onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true))}>{done ? 'Copied' : 'Copy invitation text'}</button>;
 }
 
-function Obligations(ctx: Ctx & { reset: () => void }) {
-  const { state, update, me, mine, reset, setError } = ctx;
+function Obligations(ctx: Ctx) {
+  const { state, update, me, mine, setError } = ctx;
   const company = DIRECTORY.find((d) => d.bin === me)!;
   const [preview, setPreview] = useState<{ file: string; source: 'sample' | 'import'; result: ImportResult } | null>(null);
   const [filter, setFilter] = useState({ cp: '', status: '' });
@@ -382,9 +398,9 @@ function Obligations(ctx: Ctx & { reset: () => void }) {
   return (
     <div className="ws-grid enter">
       <div className="ws-col">
-        <Panel title="Import ledger" right={current ? `${current.file} / ${current.source}` : 'empty'}>
+        <Panel title="Import from accounting" right={current ? `${current.file} / ${current.source}` : 'nothing imported'}>
           <div className="frame-actions">
-            <label className="button primary-outline">Import ledger (CSV)<input type="file" accept=".csv,text/csv" hidden onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} /></label>
+            <label className="button primary-outline">Import CSV export<input type="file" accept=".csv,text/csv" hidden onChange={(e) => { read(e.target.files?.[0]); e.target.value = ''; }} /></label>
             <button onClick={sample}>Load sample for {company.name}</button>
             <button className="ghost" onClick={() => download('z-netting-ledger-template.csv', `${TEMPLATE_HEADER}\n${company.bin},${AS_OF},000000000002,KazBeton,INV-01,2026-12-08,payable,0.100,TAZ\n`)}>Download template</button>
           </div>
@@ -392,12 +408,7 @@ function Obligations(ctx: Ctx & { reset: () => void }) {
           <p className="hint">Open balances as of 20.12.2026, before any payment you will apply separately. Template columns: {TEMPLATE_HEADER}.</p>
         </Panel>
         {preview && <ImportPreview preview={preview} company={company.bin} onConfirm={confirm} onCancel={() => setPreview(null)} />}
-        <Panel title="Demo controls" right="this browser only">
-          <div className="frame-actions">
-            <button className="danger" onClick={() => { if (confirm_('Clear all demo ledgers, payments and rounds in this browser?')) reset(); }}>Clear demo data</button>
-            <button className="ghost" onClick={() => update((s) => { const { [me]: _, ...rest } = s.snapshots; return { ...s, snapshots: rest }; })}>Remove {company.name} ledger</button>
-          </div>
-        </Panel>
+        {current && <div className="frame-actions"><button className="ghost small" onClick={() => update((s) => { const { [me]: _, ...rest } = s.snapshots; return { ...s, snapshots: rest }; })}>Remove imported ledger</button></div>}
       </div>
       <div className="ws-col">
         <div className="filters">
@@ -450,8 +461,8 @@ function ImportPreview({ preview, company, onConfirm, onCancel }: { preview: { f
   );
 }
 
-function Opportunities({ opp, me, state, update, setError, setTab, mode, testnetAvailable }: Ctx) {
-  const [network, setNetwork] = useState(false);
+function Opportunities({ opp, me, state, update, setError, setTab, mode, testnetAvailable, showGraph }: Ctx) {
+  const network = showGraph;
   const [after, setAfter] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!opp) return <div className="enter"><Panel title="Netting opportunity" right={<span className="bad">none yet</span>}><p className="sub">No executable or estimated cycle includes {companyName(me)}.<span className="soft">Check the Obligations tab for disputed or pending documents.</span></p></Panel></div>;
@@ -473,7 +484,7 @@ function Opportunities({ opp, me, state, update, setError, setTab, mode, testnet
     try {
       const round = await startApprovals(opp, state.payments, mode);
       update((s) => ({ ...s, rounds: [...s.rounds, round] }));
-      setTab('settlements');
+      setTab('netting');
       setError(null);
     } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
@@ -481,7 +492,7 @@ function Opportunities({ opp, me, state, update, setError, setTab, mode, testnet
   return (
     <div className="ws-grid enter">
       <div className="ws-col">
-        <Panel title="Review / selected documents" right={network ? 'whole sample network' : `${companyName(me)} documents`}>
+        <Panel title="Netting proposal / documents in the cycle" right={network ? 'whole cycle (demo)' : `${companyName(me)} documents`}>
           <table className="compare">
             <thead><tr><th>Document</th><th>Original</th><th>Paid earlier</th><th>Offset</th><th>Remaining</th></tr></thead>
             <tbody>
@@ -502,12 +513,11 @@ function Opportunities({ opp, me, state, update, setError, setTab, mode, testnet
           </dl>
           {opp.blockers.map((b) => <p key={b} className="hint warn">{b}</p>)}
           <div className="frame-actions">
-            <button className="primary" disabled={!opp.executable || busy || !!active || (mode === 'testnet' && !testnetAvailable)} onClick={start}>{active ? 'Round already started' : busy ? 'Starting...' : 'Start approvals'}</button>
-            <button onClick={() => setNetwork((v) => !v)}>{network ? 'Hide sample network' : 'Show sample network'}</button>
+            <button className="primary" disabled={!opp.executable || busy || !!active || (mode === 'testnet' && !testnetAvailable)} onClick={start}>{active ? 'Already sent for signature' : busy ? 'Sending...' : 'Send for signature'}</button>
           </div>
           {mode === 'testnet'
-            ? <p className="hint">Start approvals opens a testnet round with three app keys in this browser. {companyName(DIRECTORY.find((d) => d.role === 'A')!.bin)} pays the remainder from its own wallet; this app never holds funds or keys.</p>
-            : <p className="hint">Start approvals opens an ordinary Simulation round with three app keys in this browser. Reviewing never moves funds.</p>}
+            ? <p className="hint">Sending for signature opens a testnet netting act with three app keys in this browser. {companyName(DIRECTORY.find((d) => d.role === 'A')!.bin)} pays the remainder from its own wallet; this app never holds funds or keys.</p>
+            : <p className="hint">Sending for signature opens a simulated netting act with three app keys in this browser. Reviewing never moves funds.</p>}
         </Panel>
       </div>
       <div className="ws-col">
@@ -516,9 +526,9 @@ function Opportunities({ opp, me, state, update, setError, setTab, mode, testnet
             <Network edges={graph} caption={after ? 'Faded edges are cleared by the offset' : 'Open balances after the earlier payment'} />
           </Panel>
         )}
-        <Panel title="What goes to the coordinator" right={<span className="accent">positions only</span>}>
-          <Json value={coordinatorSees} />
-          <p className="hint">No BIN, document number, ledger row or earlier payment is sent. ZN2 signs positions and the payment, not each document.</p>
+        <Panel title="Privacy / what leaves this company" right={<span className="ok">net balances only</span>}>
+          <p className="sub compact-sub">The coordinator receives three signed net balances and nothing else.<span className="soft">No BIN, document number, ledger row or earlier payment is sent.</span></p>
+          <details className="raw"><summary>Show the exact payload</summary><Json value={coordinatorSees} /></details>
         </Panel>
       </div>
     </div>
@@ -563,60 +573,88 @@ function usePollRounds(state: DemoState, update: Ctx['update']) {
   }, [live, update]);
 }
 
-function Settlements({ state, me, setError, opportunities, mode }: Ctx) {
-  const opps = state.rounds;
-  if (!opps.length) return <div className="enter"><Panel title="Settlements" right="none"><p className="hint">No round started yet. Review an opportunity and start approvals.</p></Panel></div>;
+function actStatus(r: StartedRound): string {
+  if (r.applied) return 'Closed';
+  if (r.status === 'verification_failed') return 'Signed record did not verify';
+  const labels: Record<string, string> = {
+    collecting: 'Waiting for balance signatures', review: 'Waiting for approvals of the act', approved: 'Waiting for payment',
+    awaiting_recipient: 'Waiting for the recipient to confirm', needs_review: 'Receipt needs review', rejected: 'Rejected',
+    recipient_confirmed: 'Verifying the signed record', closed_without_payment: 'Verifying the signed record',
+  };
+  return labels[r.status] ?? r.status;
+}
+
+function Netting(ctx: Ctx) {
+  const { opp, state } = ctx;
+  const active = opp ? state.rounds.find((r) => r.oppId === opp.id && r.inputsVersion === opp.inputsVersion && r.status !== 'rejected') : undefined;
+  return (
+    <div className="ws-col">
+      {state.rounds.length > 0 && <Settlements {...ctx} />}
+      {(!state.rounds.length || (opp && !active)) && <Opportunities {...ctx} />}
+    </div>
+  );
+}
+
+// A netting act as a checklist: each company sees which step is open and who acts next.
+// The links open the existing signing pages, one browser profile per company.
+function Settlements({ state, setError, opportunities }: Ctx) {
   const exportRecord = async (r: StartedRound) => {
     try { download(`z-netting-${r.roundId}.json`, JSON.stringify(await api.exportRecord(r.roundId, r.invites.A), null, 2), 'application/json'); }
     catch (e) { setError(errText(e)); }
   };
+  const binOf = (p: Party) => DIRECTORY.find((d) => d.role === p)!.bin;
   return (
-    <div className="ws-grid enter">
-      <div className="ws-col">
-        {[...opps].reverse().map((r) => {
-          const done = r.applied;
-          // Inputs changed after the round started: the old plan must not be used further.
-          const current = opportunities.find((o) => o.id === r.oppId);
-          const stale = !done && (!current || current.inputsVersion !== r.inputsVersion);
-          const issued = ['approved', 'awaiting_recipient', 'needs_review'].includes(r.status);
-          return (
-            <Panel key={r.roundId} title={`Round ${r.roundId.slice(0, 8)} / ${r.keys.map((k) => k.split('#')[1]).join(', ')}`} right={<span className={done ? 'ok' : r.status === 'verification_failed' || r.status === 'rejected' ? 'bad' : 'warn'}>{done ? (r.mode === 'testnet' ? 'Testnet settlement' : 'Simulated settlement') : `${STATUS_LABEL[r.status as Status] ?? r.status}${r.mode === 'testnet' ? ' / testnet' : ''}`}</span>}>
-              <p className="hint">Single-device demo: all three companies sign in this browser with separate app keys. Open each profile in its own tab.</p>
-              {stale && <p className="error">{issued ? 'Paused: inputs changed after a payment request was issued. Check the earlier transfer manually before anything else.' : 'Stale: inputs changed after this round started. Start a new round to get new signatures.'}</p>}
-              {!done && (!stale || issued) && (
-                <div className="frame-actions">
-                  {PARTIES.map((p: Party) => {
-                    const bin = DIRECTORY.find((d) => d.role === p)!.bin;
-                    return <a key={p} className={`button ${bin === me ? 'primary-outline' : ''}`} href={`#/round/${r.roundId}/${p}`} target="_blank" rel="noreferrer">Open as {companyName(bin)}</a>;
-                  })}
-                </div>
-              )}
-              {done && (
-                <>
-                  {r.mode === 'testnet'
-                    ? <p className="sub">Recipient confirmed the testnet payment.<span className="soft">The signed record verified in this browser, so the selected documents are closed once. Other documents stay open; nothing is posted to 1C.</span></p>
-                    : <p className="sub">Simulated settlement complete.<span className="soft">The selected documents are closed once in this workspace. Other documents stay open; nothing is posted to 1C.</span></p>}
-                  {r.txid && r.mode === 'testnet' && <p className="hint mono">TXID <a href={EXPLORER_TX + r.txid} target="_blank" rel="noreferrer">{r.txid}</a></p>}
-                  <div className="frame-actions"><button onClick={() => exportRecord(r)}>Download settlement record</button></div>
-                </>
-              )}
-              {r.status === 'verification_failed' && <p className="error">The exported record did not match this round. Balances were not changed.</p>}
-            </Panel>
-          );
-        })}
-      </div>
-      <div className="ws-col">
-        <Panel title="How the round runs" right={mode === 'testnet' ? 'Testnet' : 'Simulation'}>
-          <ol className="steps-list">
-            <li>Each company checks its two documents and signs its net position.</li>
-            <li>All three approve the same plan hash.</li>
-            <li>{mode === 'testnet' ? 'Astana Construction pays from its own wallet using the ZIP-321 request and records the TXID.' : 'Astana Construction gets the ZIP-321 request; the demo records a simulated TXID.'}</li>
-            <li>{mode === 'testnet' ? 'KazBeton checks the incoming payment in its own wallet and signs the receipt.' : 'KazBeton matches the payment and signs the receipt.'}</li>
-            <li>This workspace verifies the signed record and closes the documents once.</li>
-          </ol>
-          {mode === 'simulation' && <p className="hint">For a real testnet payment switch Settlement to Testnet in the header. Simulated payments, receipts and TXIDs never carry over to testnet.</p>}
-        </Panel>
-      </div>
+    <div className="ws-col enter">
+      {[...state.rounds].reverse().map((r) => {
+        const done = r.applied;
+        const current = opportunities.find((o) => o.id === r.oppId);
+        const stale = !done && (!current || current.inputsVersion !== r.inputsVersion);
+        const issued = ['approved', 'awaiting_recipient', 'needs_review'].includes(r.status);
+        const payer = Object.entries(r.positions).find(([, v]) => BigInt(v) < 0n);
+        const payee = Object.entries(r.positions).find(([, v]) => BigInt(v) > 0n);
+        const amount = payer ? taz((-BigInt(payer[1])).toString()) : '0.000';
+        const st = r.status;
+        const stepsDone = [
+          st !== 'collecting',
+          ['approved', 'awaiting_recipient', 'needs_review', 'recipient_confirmed', 'closed_without_payment'].includes(st),
+          ['awaiting_recipient', 'needs_review', 'recipient_confirmed'].includes(st) || st === 'closed_without_payment',
+          done,
+        ];
+        const link = (p: Party, label: string) => <a key={p} className="button small" href={`#/round/${r.roundId}/${p}`} target="_blank" rel="noreferrer">{label}</a>;
+        const steps: [string, ReactNode][] = [
+          ['Net balances signed by all three companies', PARTIES.map((p) => link(p, `Sign as ${companyName(binOf(p))}`))],
+          ['Netting act approved by all three companies', PARTIES.map((p) => link(p, `Approve as ${companyName(binOf(p))}`))],
+          [payer && payee ? `${companyName(payer[0])} pays ${companyName(payee[0])} ${amount} TAZ` : 'No transfer needed', payer ? link('A', `Pay as ${companyName(payer[0])}`) : null],
+          [payee ? `${companyName(payee[0])} confirms receipt; documents close` : 'Documents close', payee ? link('B', `Confirm as ${companyName(payee[0])}`) : null],
+        ];
+        const next = stepsDone.indexOf(false);
+        return (
+          <Panel key={r.roundId} title={`Netting act ${r.roundId.slice(0, 8)} / ${r.keys.map((k) => k.split('#')[1]).join(', ')}`}
+            right={<span className={done ? 'ok' : st === 'verification_failed' || st === 'rejected' ? 'bad' : 'warn'}>{actStatus(r)}{r.mode === 'testnet' ? ' / testnet' : ' / simulation'}</span>}>
+            <ol className="checklist">
+              {steps.map(([label, action], i) => (
+                <li key={label} className={stepsDone[i] ? 'done' : i === next ? 'next' : ''}>
+                  <span className="tick">{stepsDone[i] ? 'Done' : i === next ? 'Next' : ''}</span>
+                  <span className="what">{label}</span>
+                  {i === next && !done && (!stale || issued) && st !== 'rejected' && st !== 'verification_failed' && <span className="frame-actions">{action}</span>}
+                </li>
+              ))}
+            </ol>
+            {stale && <p className="error">{issued ? 'Paused: inputs changed after the payment request was issued. Check the earlier transfer manually before anything else.' : 'Stale: inputs changed after this act was created. Create a new one to collect new signatures.'}</p>}
+            {st === 'verification_failed' && <p className="error">The exported record did not match this act. Balances were not changed.</p>}
+            {done && (
+              <>
+                {r.mode === 'testnet'
+                  ? <p className="hint">The recipient confirmed the testnet payment and the signed record verified in this browser, so the documents are closed once. Nothing is posted to 1C.</p>
+                  : <p className="hint">Simulated settlement: no funds moved. The documents are closed once in this workspace; nothing is posted to 1C.</p>}
+                {r.txid && r.mode === 'testnet' && <p className="hint mono">TXID <a href={EXPLORER_TX + r.txid} target="_blank" rel="noreferrer">{r.txid}</a></p>}
+                <div className="frame-actions"><button onClick={() => exportRecord(r)}>Download signed record</button></div>
+              </>
+            )}
+            {!done && <p className="hint">Single-device demo: each link opens that company's signing page with its own app key.</p>}
+          </Panel>
+        );
+      })}
     </div>
   );
 }
