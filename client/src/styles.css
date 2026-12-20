@@ -310,3 +310,15 @@ textarea { min-height: 140px; resize: vertical; }
   .sidebar { position: static; height: auto; }
   .kpis-4 { grid-template-columns: 1fr 1fr; }
 }
+.app .frame-actions { flex-wrap: wrap; }
+.wrap-any { overflow-wrap: anywhere; }
+.app .compare th, .app .compare td { padding-right: 18px; }
+.app .compare th:last-child, .app .compare td:last-child { padding-right: 0; }
+.app .compare td .mono, .app .compare td.num { white-space: nowrap; }
+.app .compare.docs td:last-child { min-width: 220px; }
+.app .compare td { word-break: normal; overflow-wrap: break-word; }
+.app select { font-family: var(--sans); }
+.app .compare th.num { text-align: right; }
+.app .compare.docs td:last-child { text-align: left; white-space: normal; padding-left: 24px; }
+.app .compare.docs .reason { text-align: left; max-width: 340px; margin: 6px 0 4px; }
+.app .compare.docs th:last-child { padding-left: 24px; }

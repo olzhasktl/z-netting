@@ -335,7 +335,7 @@ function ObligationTable({ rows, me, compact, filter }: { rows: Obligation[]; me
   return (
     <Panel title="Documents / per your ledger" right={`${shown.length} rows`}>
       <table className="compare docs">
-        <thead><tr><th>Document</th><th>Counterparty</th>{!compact && <th>Original</th>}<th>Open</th><th>Status</th></tr></thead>
+        <thead><tr><th>Document</th><th>Counterparty</th>{!compact && <th className="num">Original</th>}<th className="num">Open</th><th>Status</th></tr></thead>
         <tbody>
           {shown.map((o) => {
             const side = o.sides.find((s) => s.owner === me)!;
@@ -396,7 +396,7 @@ function Obligations(ctx: Ctx) {
   const others = Object.entries(state.snapshots).filter(([bin, s]) => bin !== me && s.source === 'sample');
 
   return (
-    <div className="ws-grid enter">
+    <div className="ws-col enter">
       <div className="ws-col">
         <Panel title="Import from accounting" right={current ? `${current.file} / ${current.source}` : 'nothing imported'}>
           <div className="frame-actions">
@@ -405,7 +405,7 @@ function Obligations(ctx: Ctx) {
             <button className="ghost" onClick={() => download('z-netting-ledger-template.csv', `${TEMPLATE_HEADER}\n${company.bin},${AS_OF},000000000002,KazBeton,INV-01,2026-12-08,payable,0.100,TAZ\n`)}>Download template</button>
           </div>
           {others.length > 0 && <p className="hint">{others.map(([bin]) => companyName(bin)).join(' and ')} use sample data. Your import does not change theirs.</p>}
-          <p className="hint">Open balances as of 20.12.2026, before any payment you will apply separately. Template columns: {TEMPLATE_HEADER}.</p>
+          <p className="hint">Open balances as of 20.12.2026, before any payment you will apply separately. Template columns: <span className="mono wrap-any">{TEMPLATE_HEADER.split(',').join(', ')}</span>.</p>
         </Panel>
         {preview && <ImportPreview preview={preview} company={company.bin} onConfirm={confirm} onCancel={() => setPreview(null)} />}
         {current && <div className="frame-actions"><button className="ghost small" onClick={() => update((s) => { const { [me]: _, ...rest } = s.snapshots; return { ...s, snapshots: rest }; })}>Remove imported ledger</button></div>}
