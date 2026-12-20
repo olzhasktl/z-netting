@@ -97,7 +97,8 @@ export function Workspace() {
           </label>
           <label className="check-line"><input type="checkbox" checked={state.almatyResponse} onChange={(e) => update((s) => ({ ...s, almatyResponse: e.target.checked }))} />Almaty Steel answers on INV-04</label>
           <label className="check-line"><input type="checkbox" checked={showGraph} onChange={(e) => setShowGraph(e.target.checked)} />Show the whole cycle as a graph</label>
-          <button className="danger small" onClick={() => { if (confirm_('Clear all demo ledgers, payments and netting acts in this browser?')) reset(); }}>Clear demo data</button>
+          <button className="small" onClick={() => { if (confirm_('Reset to the demo data? Payments, wallet checks and netting acts in this browser are cleared.')) reset(); }}>Reset demo data</button>
+          <button className="danger small" onClick={() => { if (confirm_('Start with no ledger for Astana Construction, to show the import step?')) reset(true); }}>Start with empty ledger</button>
           <a className="advanced" href="#/walkthrough">Advanced / open existing round</a>
         </details>
       </aside>
@@ -293,7 +294,14 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
   const checked = !!state.walletChecked[me];
   return (
     <Panel title="Wallet reconciliation" right={checked ? <span className="ok">payments checked</span> : <span className="warn">not checked</span>}>
-      {records.length === 0 && <p className="hint">No earlier shielded payments recorded.</p>}
+      {mode === 'simulation' && relevant && !applied && (
+        <div className="pay-line">
+          <span className="num">{me === ADVANCE.recipientBin ? '+' : '-'}{taz(ADVANCE.units)} TAZ</span>
+          <span className="memo small">{ADVANCE.memo}</span>
+          <span className="pill warn">in wallet, not in ledger</span>
+        </div>
+      )}
+      {records.length === 0 && !(mode === 'simulation' && relevant && !applied) && <p className="hint">No earlier shielded payments recorded.</p>}
       {records.map((r) => (
         <div key={r.txid} className="pay-line">
           <span className="num">{me === r.recipientBin ? '+' : '-'}{taz(r.units)} TAZ</span>
@@ -461,11 +469,44 @@ function ImportPreview({ preview, company, onConfirm, onCancel }: { preview: { f
   );
 }
 
-function Opportunities({ opp, me, state, update, setError, setTab, mode, testnetAvailable, showGraph }: Ctx) {
+// Explains why there is no proposal for this company and offers the one action that fixes it.
+function NoProposal({ state, update, me, mine, opportunities, setTab }: Ctx) {
+  const declined = opportunities.filter((o) => o.companies.includes(me) && state.declined.includes(o.id));
+  // Only documents with group members can block a netting cycle; Almaty Steel and City Development are outside it.
+  const inGroup = (o: Obligation) => !!roleOf(o.debtor === me ? o.creditor : o.debtor);
+  const disputed = mine.filter((o) => o.status === 'disputed' && inGroup(o));
+  const waiting = mine.filter((o) => o.status === 'pending' && inGroup(o));
+  const closed = mine.some((o) => o.status === 'settled');
+  const items: [string, ReactNode][] = [];
+  if (!state.snapshots[me]) items.push([`${companyName(me)} has not imported its documents yet.`, <button className="primary" onClick={() => setTab('obligations')}>Import documents</button>]);
+  if (declined.length) items.push(['You declined the netting proposal for this cycle.', <button onClick={() => update((s) => ({ ...s, declined: s.declined.filter((id) => !declined.some((o) => o.id === id)) }))}>Restore proposal</button>]);
+  for (const o of disputed) {
+    const payment = /Earlier payment/.test(o.reason);
+    items.push([`${o.documentNo}: ${o.reason}`, payment ? <button onClick={() => setTab('payments')}>Reconcile payments</button> : <button onClick={() => setTab('obligations')}>Open documents</button>]);
+  }
+  for (const o of waiting) items.push([`${o.documentNo}: ${o.reason}`, null]);
+  if (closed && !items.length) items.push(['The documents of the last cycle are closed by a signed netting act. Nothing else can be offset right now.', null]);
+  if (!items.length) items.push(['No cycle of matched documents includes this company yet. Counterparties may still need to upload or confirm documents.', null]);
+  return (
+    <div className="enter ws-narrow">
+      <Panel title="No netting proposal yet" right={<span className="warn">what is missing</span>}>
+        <ol className="checklist">
+          {items.map(([what, action], i) => (
+            <li key={i} className="next"><span className="tick">{i + 1}</span><span className="what">{what}</span>{action && <span className="frame-actions">{action}</span>}</li>
+          ))}
+        </ol>
+        <p className="hint">A proposal appears when three companies' matched documents form a cycle and every earlier payment is recorded on both sides.</p>
+      </Panel>
+    </div>
+  );
+}
+
+function Opportunities(ctxAll: Ctx) {
+  const { opp, me, state, update, setError, setTab, mode, testnetAvailable, showGraph } = ctxAll;
   const network = showGraph;
   const [after, setAfter] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!opp) return <div className="enter"><Panel title="Netting opportunity" right={<span className="bad">none yet</span>}><p className="sub">No executable or estimated cycle includes {companyName(me)}.<span className="soft">Check the Obligations tab for disputed or pending documents.</span></p></Panel></div>;
+  if (!opp) return <NoProposal {...ctxAll} />;
   const edgesMine = opp.edges.filter((e) => e.obligation.debtor === me || e.obligation.creditor === me);
   const hidden = opp.edges.length - edgesMine.length;
   const shown = network ? opp.edges : edgesMine;

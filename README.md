@@ -31,7 +31,7 @@ Invoices total 0.280 TAZ; 0.004 was paid earlier; 0.270 is netted; 0.006 remains
 
 ### Business workspace
 
-The app opens on an accounting workspace for a synthetic group of five companies, laid out like the tools an accountant already uses: a left menu (Dashboard, Documents, Payments, Netting), the company switcher in the top bar, and demo-only controls folded into a **Demo controls** panel at the bottom of the menu. Astana Construction is the default view; KazBeton and TransLogistics have already loaded their sample ledgers. The workspace answers one question: which invoices can we clear without paying twice?
+The app opens on an accounting workspace for a synthetic group of five companies, laid out like the tools an accountant already uses: a left menu (Dashboard, Documents, Payments, Netting), the company switcher in the top bar, and demo-only controls folded into a **Demo controls** panel at the bottom of the menu. Astana Construction is the default view; all three group members start with their sample ledgers loaded. The workspace answers one question: which invoices can we clear without paying twice?
 
 1. **Import.** Upload a CSV export of open payables and receivables (comma or semicolon, UTF-8 with or without BOM, English or Russian headers). A preview shows rows, counterparties, totals and errors by line before anything is saved. A file with any invalid row is not imported.
 2. **Match.** Each document is compared with the counterparty's own row for the same document number. Statuses: Matched, Disputed (amounts differ, or an earlier payment is recorded on one side only), Pending (the counterparty has joined but not uploaded its ledger), Not connected (the counterparty has not joined), Excluded and Settled. Payments link to a document only through their memo token, never by amount.
@@ -84,11 +84,11 @@ Development mode, in two terminals: `npm run dev:server` and `npm run dev:client
 
 **Business demo (Simulation, about three minutes):**
 
-1. Open http://127.0.0.1:8787. The workspace for Astana Construction is empty.
-2. Documents, then **Load sample for Astana Construction** (or upload `fixtures/business/A-Astana-Construction.csv`), then **Confirm import**. Dashboard shows payables 0.124, receivables 0.106, and a 0.090 TAZ estimate.
+1. Open http://127.0.0.1:8787. All three group members already have their sample ledgers. To show the import step, use **Start with empty ledger** in Demo controls, then Documents, **Load sample for Astana Construction** (or upload `fixtures/business/A-Astana-Construction.csv`) and **Confirm import**.
+2. Dashboard shows payables 0.124, receivables 0.106, and a 0.090 TAZ estimate.
 3. Switch the company in the top bar to KazBeton. On Payments, tick "This payment is not reflected in the ledger I imported", apply the simulated 0.004 TAZ advance for INV-01 and mark the wallet checked. Back as Astana Construction, INV-01 is now Disputed and there is no proposal: only one side recorded the payment. Do the same for Astana Construction, then mark TransLogistics' wallet checked. Payables are now 0.120 and the proposal reads 0.090 offset, 0.006 left to pay.
 4. Netting, then **Send for signature**. The netting act lists the next step with one link per company; open each, sign the balance, then approve the act. As Astana Construction record a 64-hex TXID not used before on this server (one TXID can settle only one round, so retakes need a new one); as KazBeton sign the simulated receipt.
-5. Back in the workspace, INV-01 and INV-03 are Settled and the settlement record can be downloaded. **Clear demo data** in Demo controls resets everything.
+5. Back in the workspace, INV-01 and INV-03 are Settled and the settlement record can be downloaded. **Reset demo data** in Demo controls restores the starting state.
 
 **Business demo on testnet (real shielded payment):**
 
@@ -98,7 +98,7 @@ Requires `ZN_B_ADDRESS` in `.env` (B's wallet address) and two testnet wallets: 
 2. From wallet A, send 0.004 TAZ to B's address with memo `ZN2:P:b3ccf605eaed66cfc36cb0cdcf394509` (the INV-01 token) and wait for at least one confirmation.
 3. As KazBeton and then as Astana Construction, enter that payment on Payments exactly as each wallet shows it: TXID, amount, memo, confirmations. The recipient is taken from the document the memo token belongs to. Mark the wallets checked, including TransLogistics'.
 4. Send for signature as before. As Astana Construction, pay the 0.006 TAZ request from wallet A and record the TXID; as KazBeton, type what wallet B shows for the incoming payment and sign the receipt.
-5. The workspace verifies the signed record (mode testnet) and closes INV-01 and INV-03, with a link to the settlement TXID. Do not use **Clear demo data** while a testnet round is open: its invites exist only in this browser.
+5. The workspace verifies the signed record (mode testnet) and closes INV-01 and INV-03, with a link to the settlement TXID. Do not use **Reset demo data** while a testnet round is open: its invites exist only in this browser.
 
 **Manual round (testnet or simulation):**
 

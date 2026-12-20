@@ -50,12 +50,15 @@ function sampleSnapshot(bin: string): Snapshot {
   return { rows: r.rows, file: SAMPLE_CSV[bin].file, source: 'sample', importedAt: new Date().toISOString() };
 }
 
-// B and C have already uploaded their samples; Astana Construction starts empty.
-export function initialState(): DemoState {
+// All three group members start with their sample ledgers so every page has data;
+// emptyLedger leaves Astana Construction without one to show the import step.
+export function initialState(emptyLedger = false): DemoState {
+  const snapshots: Record<string, Snapshot> = { '000000000002': sampleSnapshot('000000000002'), '000000000003': sampleSnapshot('000000000003') };
+  if (!emptyLedger) snapshots['000000000001'] = sampleSnapshot('000000000001');
   return {
     version: 1,
     activeBin: '000000000001',
-    snapshots: { '000000000002': sampleSnapshot('000000000002'), '000000000003': sampleSnapshot('000000000003') },
+    snapshots,
     payments: {},
     walletChecked: {},
     almatyResponse: true,
@@ -86,7 +89,7 @@ export function useDemoState() {
     return { obligations, opportunities };
   }, [state]);
 
-  return { state, update, ...derived, reset: () => setState(initialState()) };
+  return { state, update, ...derived, reset: (emptyLedger = false) => setState(initialState(emptyLedger)) };
 }
 
 export { sampleSnapshot };
