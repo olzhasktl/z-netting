@@ -39,6 +39,7 @@ export interface DemoState {
   rounds: StartedRound[];
   settled: string[];
   mode?: SettleMode;
+  wallets?: Record<string, string>; // BIN -> the company's own unified address, as typed in Settings
 }
 
 const KEY = 'znetting:business-demo:v1';

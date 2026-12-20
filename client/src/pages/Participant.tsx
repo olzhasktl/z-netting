@@ -434,6 +434,10 @@ function useSettlement(view: RoundView) {
 
 // 05 Settlement: A gets the ZIP-321 request; the app never sends funds itself.
 function Settlement({ local, view, role, update, refresh, setError }: Ctx): FrameContent {
+  // In the business workspace the payer may note its own wallet in Settings; shown so the payment leaves the right one.
+  const payFrom = local.invoiceSource === 'business demo selection' && role === 'A'
+    ? (() => { try { return (JSON.parse(localStorage.getItem('znetting:business-demo:v1') ?? 'null')?.wallets?.['000000000001'] as string | undefined) ?? ''; } catch { return ''; } })()
+    : '';
   const s = useSettlement(view);
   const [txid, setTxid] = useState('');
   const plan = view.plan!;
@@ -473,6 +477,7 @@ function Settlement({ local, view, role, update, refresh, setError }: Ctx): Fram
           <div className="settle">
             <img className="qr" src={s.qr} alt="QR code of the payment request" />
             <dl className="kv">
+              {payFrom && <><dt>Pay from</dt><dd className="mono">{payFrom}</dd></>}
               <dt>Network</dt><dd>{view.network}</dd>
               <dt>Address</dt><dd className="mono">{plan[4][2]} <Copy text={plan[4][2]!} /></dd>
               <dt>Amount</dt><dd className="mono">{formatUnits(units)} TAZ <Copy text={formatUnits(units)} /></dd>

@@ -14,12 +14,13 @@ import { parseBusinessCsv, TEMPLATE_HEADER, type ImportResult } from '../ledger/
 import { Network, type EdgeSpec } from '../Network';
 import { applyCompanyNames, ErrorLine, errText, Json, Logo, Panel, taz, type Tone } from '../ui';
 
-type Tab = 'overview' | 'obligations' | 'payments' | 'netting';
+type Tab = 'overview' | 'obligations' | 'payments' | 'netting' | 'settings';
 const TABS: [Tab, string, string][] = [
   ['overview', 'Dashboard', 'Balances and what needs your attention'],
   ['obligations', 'Documents', 'Open invoices from your accounting export, reconciled with counterparties'],
   ['payments', 'Payments', 'Earlier shielded payments, reconciled with your own wallet'],
   ['netting', 'Netting', 'Proposals and netting acts signed by all members'],
+  ['settings', 'Settings', 'Wallets used for settlement'],
 ];
 
 const STATUS_TEXT: Record<ObligationStatus, string> = {
@@ -55,25 +56,25 @@ export function Workspace() {
   const opp = opportunities.find((o) => o.companies.includes(me.bin) && !state.declined.includes(o.id)) ?? null;
   const settledRound = [...state.rounds].reverse().find((r) => r.applied && r.keys.some((k) => mine.some((o) => o.key === k)));
   usePollRounds(state, update);
-  const [testnetAvailable, setTestnetAvailable] = useState(false);
-  useEffect(() => { api.config().then((c) => setTestnetAvailable(c.testnetAvailable)).catch(() => setTestnetAvailable(false)); }, []);
-  const mode: SettleMode = state.mode ?? 'simulation';
-  const switchMode = (next: SettleMode) => {
-    if (next === mode) return;
-    // Invites of a live testnet round exist only in this state; dropping them strands the round.
-    if (state.rounds.some((r) => r.mode === 'testnet' && !r.applied && !['rejected', 'verification_failed'].includes(r.status))) {
-      return setError('A testnet round is still open. Finish it before switching; its invites exist only in this browser.');
-    }
-    if (!confirm_(`Switch settlement to ${next === 'testnet' ? 'Testnet' : 'Simulation'}? Recorded payments, wallet checks, rounds and settled marks are cleared. Imported ledgers stay.`)) return;
-    setError(null);
-    update((s) => ({ ...s, mode: next, payments: {}, walletChecked: {}, rounds: [], settled: [], declined: [] }));
-  };
+  const [config, setConfig] = useState<{ testnetAvailable: boolean; testnetBAddress: string | null } | null>(null);
+  useEffect(() => { api.config().then(setConfig).catch(() => setConfig({ testnetAvailable: false, testnetBAddress: null })); }, []);
+  // Testnet whenever the server knows the recipient's address; Simulation only as a labelled
+  // fallback for a copy of the project without wallets.
+  const testnetAvailable = !!config?.testnetAvailable;
+  const mode: SettleMode = testnetAvailable ? 'testnet' : 'simulation';
+  const liveTestnet = state.rounds.some((r) => r.mode === 'testnet' && !r.applied && !['rejected', 'verification_failed'].includes(r.status));
+  useEffect(() => {
+    // Data recorded under the other mode never mixes in: payments, checks and acts start over.
+    if (!config || (state.mode ?? 'simulation') === mode || liveTestnet) return;
+    update((s) => ({ ...s, mode, payments: {}, walletChecked: {}, rounds: [], settled: [], declined: [] }));
+  }, [config, mode, state.mode, liveTestnet, update]);
 
   const tone: Tone = mine.some((o) => o.status === 'disputed') && !opp ? 'coral' : opp?.executable || settledRound ? 'mint' : 'amber';
   const [showGraph, setShowGraph] = useState(false);
   const ctx = { state, update, me: me.bin, mine, opp, opportunities, setError, setTab, settledRound, mode, testnetAvailable, showGraph };
   const openActs = state.rounds.filter((r) => !r.applied && !['rejected', 'verification_failed'].includes(r.status)).length;
   const page = TABS.find(([t]) => t === tab)!;
+  if (!config) return <div className="app" />;
 
   return (
     <div className={`app tone-${tone}`}>
@@ -89,12 +90,6 @@ export function Workspace() {
         <details className="demo-panel">
           <summary>Demo controls</summary>
           <p className="hint">One browser holds all three synthetic companies so a presenter can switch between them. In a real group each company sees only its own rows.</p>
-          <label className="field">Settlement
-            <select value={mode} onChange={(e) => switchMode(e.target.value as SettleMode)}>
-              <option value="simulation">Simulation</option>
-              <option value="testnet" disabled={!testnetAvailable && mode !== 'testnet'}>Testnet{testnetAvailable ? '' : ' (not configured)'}</option>
-            </select>
-          </label>
           <label className="check-line"><input type="checkbox" checked={state.almatyResponse} onChange={(e) => update((s) => ({ ...s, almatyResponse: e.target.checked }))} />Almaty Steel answers on INV-04</label>
           <label className="check-line"><input type="checkbox" checked={showGraph} onChange={(e) => setShowGraph(e.target.checked)} />Show the whole cycle as a graph</label>
           <button className="small" onClick={() => { if (confirm_('Reset to the demo data? Payments, wallet checks and netting acts in this browser are cleared.')) reset(); }}>Reset demo data</button>
@@ -113,17 +108,19 @@ export function Workspace() {
             <span>BIN {me.bin}</span>
             <span>Chief accountant</span>
             <span>As of 20.12.2026</span>
-            <span className={mode === 'testnet' ? 'flag-net' : 'flag-sim'}>{mode === 'testnet' ? 'Testnet TAZ' : 'Simulation'}</span>
+            <span className={mode === 'testnet' ? 'flag-net' : 'flag-sim'}>{mode === 'testnet' ? 'Zcash testnet' : 'Simulation: wallets not configured'}</span>
             <span className="flag-sim">Synthetic companies</span>
           </div>
         </header>
         <main className="app-content" key={me.bin + tab}>
           <div className="page-title"><h2>{page[1]}</h2><p>{page[2]}</p></div>
+          {config && !testnetAvailable && <p className="hint warn">Wallets are not configured on this server, so netting acts run in Simulation and move no funds. See Settings.</p>}
           <ErrorLine error={error} />
           {tab === 'overview' && <Overview {...ctx} />}
           {tab === 'obligations' && <Obligations {...ctx} />}
           {tab === 'payments' && <div className="ws-narrow enter"><PaymentsPanel {...ctx} /></div>}
           {tab === 'netting' && <Netting {...ctx} />}
+          {tab === 'settings' && <Settings {...ctx} bAddress={config?.testnetBAddress ?? null} />}
         </main>
       </div>
     </div>
@@ -257,7 +254,12 @@ function SettledCard({ round, me }: { round: StartedRound; me: string }) {
 
 function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
   const [confirmNotInExport, setConfirm] = useState(false);
-  const [f, setF] = useState({ txid: '', amount: '', memo: '', confirmations: '1' });
+  // Documents with a group member that carry an agreed payment token: the memo is known
+  // from the ledger, so the accountant only copies the TXID and confirmations from the wallet.
+  const linkable = mine.filter((o) => TOKENS[o.documentNo] && !!roleOf(o.debtor === me ? o.creditor : o.debtor) && o.status !== 'settled');
+  const defaultAmount = (docNo: string) => (docNo === 'INV-01' ? taz(SIMULATED_ADVANCE.units) : '');
+  const firstDoc = linkable[0]?.documentNo ?? '';
+  const [f, setF] = useState({ doc: firstDoc, txid: '', amount: defaultAmount(firstDoc), confirmations: '1' });
   const records = state.payments[me] ?? [];
   const relevant = mine.some((o) => o.documentNo === 'INV-01');
   const applied = records.some((r) => r.txid === ADVANCE.txid);
@@ -270,7 +272,7 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
   // document the memo token belongs to, never from the amount or a fixed role.
   const record = () => {
     const txid = f.txid.trim().toLowerCase();
-    const memo = f.memo.trim();
+    const memo = TOKENS[f.doc] ? `ZN2:P:${TOKENS[f.doc]}` : '';
     const token = ADVANCE_MEMO_RE.exec(memo)?.[1];
     const doc = token ? mine.find((o) => TOKENS[o.documentNo] === token) : undefined;
     const confirmations = Number(f.confirmations);
@@ -278,8 +280,7 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
     try { units = parseAmount(f.amount.trim()); } catch { /* reported below */ }
     const problem = !isHex64(txid) ? 'TXID must be 64 hex characters, as the wallet shows it.'
       : !units || units === '0' ? 'Amount must be in TAZ, for example 0.004.'
-      : !token ? 'Memo must be ZN2:P:<32 hex token>, exactly as it was sent.'
-      : !doc ? 'This memo token does not belong to any of your documents.'
+      : !token || !doc ? 'Choose the document this payment belongs to.'
       : !Number.isSafeInteger(confirmations) || confirmations < 1 ? 'Wait for at least 1 confirmation in the wallet.'
       : !confirmNotInExport ? 'Confirm that this payment is not already reflected in your export.'
       : records.some((r) => r.txid === txid && (r.units !== units || r.memo !== memo)) ? 'This TXID is already recorded with different values. Check the wallet.'
@@ -288,7 +289,7 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
     setError(null);
     const rec: DiscoveryPayment = { txid, units, memo, confirmations, shielded: true, network: NETWORK, recipientBin: doc!.creditor, source: 'manual' };
     update((s) => ({ ...s, payments: { ...s.payments, [me]: [...(s.payments[me] ?? []).filter((r) => r.txid !== txid), rec] } }));
-    setF({ txid: '', amount: '', memo: '', confirmations: '1' });
+    setF({ ...f, txid: '', confirmations: '1' });
   };
   const remove = (txid: string) => update((s) => ({ ...s, payments: { ...s.payments, [me]: (s.payments[me] ?? []).filter((r) => r.txid !== txid) } }));
   const checked = !!state.walletChecked[me];
@@ -310,12 +311,35 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
           <button className="small ghost" onClick={() => remove(r.txid)}>Remove</button>
         </div>
       ))}
+      {mode === 'testnet' && linkable.length > 0 && (
+        <table className="compare">
+          <thead><tr><th>Document</th><th>Counterparty</th><th>Memo in the wallet</th><th>In this workspace</th></tr></thead>
+          <tbody>
+            {linkable.map((o) => {
+              const memo = `ZN2:P:${TOKENS[o.documentNo]}`;
+              const rec = records.find((r) => r.memo === memo);
+              return (
+                <tr key={o.key}>
+                  <td>{o.documentNo}</td>
+                  <td>{companyName(o.debtor === me ? o.creditor : o.debtor)}</td>
+                  <td className="mono small">{memo}</td>
+                  <td>{rec ? <span className="pill ok">recorded</span> : <span className="pill warn">check wallet</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
       {mode === 'testnet' && (
         <>
-          <p className="hint">Testnet: type an earlier payment exactly as {companyName(me)}'s own wallet shows it. Sent and received payments are both recorded by each side.</p>
-          <label className="field">TXID<input value={f.txid} onChange={(e) => setF({ ...f, txid: e.target.value })} placeholder="64 hex characters" /></label>
+          <p className="hint">If {companyName(me)}'s wallet shows a payment with one of these memos, record it here. Copy the TXID and confirmations from the wallet; the memo comes from the document.</p>
+          <label className="field">Document
+            <select value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value, amount: defaultAmount(e.target.value) })}>
+              {linkable.map((o) => <option key={o.key} value={o.documentNo}>{o.documentNo} / {companyName(o.debtor === me ? o.creditor : o.debtor)}</option>)}
+            </select>
+          </label>
+          <label className="field">TXID<input value={f.txid} onChange={(e) => setF({ ...f, txid: e.target.value })} placeholder="64 hex characters, from the wallet" /></label>
           <label className="field">Amount, TAZ<input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="0.004" /></label>
-          <label className="field">Memo<input value={f.memo} onChange={(e) => setF({ ...f, memo: e.target.value })} placeholder="ZN2:P:..." /></label>
           <label className="field">Confirmations<input value={f.confirmations} onChange={(e) => setF({ ...f, confirmations: e.target.value })} inputMode="numeric" /></label>
           <label className="check-line"><input type="checkbox" checked={confirmNotInExport} onChange={(e) => setConfirm(e.target.checked)} />This payment is not reflected in the ledger I imported</label>
           <div className="frame-actions"><button onClick={record}>Record wallet payment</button></div>
@@ -665,7 +689,7 @@ function Settlements({ state, setError, opportunities }: Ctx) {
         const steps: [string, ReactNode][] = [
           ['Net balances signed by all three companies', PARTIES.map((p) => link(p, `Sign as ${companyName(binOf(p))}`))],
           ['Netting act approved by all three companies', PARTIES.map((p) => link(p, `Approve as ${companyName(binOf(p))}`))],
-          [payer && payee ? `${companyName(payer[0])} pays ${companyName(payee[0])} ${amount} TAZ` : 'No transfer needed', payer ? link('A', `Pay as ${companyName(payer[0])}`) : null],
+          [payer && payee ? `${companyName(payer[0])} pays ${companyName(payee[0])} ${amount} TAZ${state.wallets?.[payer[0]] ? ` from ${state.wallets[payer[0]].slice(0, 12)}...` : ''}` : 'No transfer needed', payer ? link('A', `Pay as ${companyName(payer[0])}`) : null],
           [payee ? `${companyName(payee[0])} confirms receipt; documents close` : 'Documents close', payee ? link('B', `Confirm as ${companyName(payee[0])}`) : null],
         ];
         const next = stepsDone.indexOf(false);
@@ -696,6 +720,43 @@ function Settlements({ state, setError, opportunities }: Ctx) {
           </Panel>
         );
       })}
+    </div>
+  );
+}
+
+// Settings / wallets: which wallet each group member settles with. Only the recipient's
+// address matters to the protocol, and it is fixed on the coordinator; this page shows it
+// and lets the company check it against its own wallet.
+function Settings({ state, update, me, bAddress }: Ctx & { bAddress: string | null }) {
+  const wallets = state.wallets ?? {};
+  const set = (bin: string, v: string) => update((s) => ({ ...s, wallets: { ...(s.wallets ?? {}), [bin]: v.trim() } }));
+  return (
+    <div className="ws-col enter ws-narrow">
+      {DIRECTORY.filter((d) => d.role).map((d) => {
+        const v = wallets[d.bin] ?? '';
+        const role = d.role;
+        return (
+          <Panel key={d.bin} title={`${d.name}${d.bin === me ? ' (you)' : ''}`} right={role === 'A' ? 'pays the remainder' : role === 'B' ? 'receives the remainder' : 'no transfer in this cycle'}>
+            {role === 'B' && (
+              <>
+                <p className="sub compact-sub">Settlement address<span className="soft">Set on the coordinator before any act is signed. It is written into the netting act all three companies sign, and no other address is accepted.</span></p>
+                <p className="mono small wrap-any">{bAddress ?? 'Not configured: put ZN_B_ADDRESS in .env and restart the server.'}</p>
+              </>
+            )}
+            {role !== 'C' && (
+              <label className="field">{role === 'B' ? 'Paste the receiving address from your own wallet to check it' : 'Wallet address this company pays from'}
+                <input value={v} onChange={(e) => set(d.bin, e.target.value)} placeholder="utest1..." />
+              </label>
+            )}
+            {role === 'B' && v && <p className={v === bAddress ? 'ok' : 'bad'}>{v === bAddress ? 'Matches the configured settlement address.' : 'Does not match the configured settlement address. Do not sign until this is resolved.'}</p>}
+            {role === 'A' && v && (/^utest1[a-z0-9]+$/.test(v) ? <p className="ok">Shown next to the payment request, so the payment leaves the right wallet.</p> : <p className="bad">A testnet unified address starts with utest1.</p>)}
+            {role === 'C' && <p className="hint">The net balance of {d.name} in this cycle is zero: it neither pays nor receives, so no wallet is needed.</p>}
+          </Panel>
+        );
+      })}
+      <Panel title="What the app never asks for">
+        <p className="hint">No seed phrase, spending key or viewing key. Each company pays from its own wallet; the app records the TXID copied from it, and the recipient confirms what its wallet shows.</p>
+      </Panel>
     </div>
   );
 }
