@@ -325,3 +325,27 @@ textarea { min-height: 140px; resize: vertical; }
 .kpi-taz { font-size: 13px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .usd { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .app .preview-kv dd { word-break: normal; overflow-wrap: break-word; }
+
+/* Signing pages in the workspace chrome: page-sized titles instead of trailer headlines */
+.app.sign-page { display: flex; flex-direction: column; }
+.sign-title { display: flex; align-items: center; gap: 18px; font-size: 14.5px; color: var(--paper); font-weight: 600; flex-wrap: wrap; }
+.sign-title .brand { font-size: 17px; }
+.sign-title .back { font-weight: 500; font-size: 13px; color: var(--muted); }
+.sign-title .back:hover { color: var(--paper); }
+.top-meta strong { color: var(--paper); font-weight: 600; }
+.sign-page .steps { margin: 0 0 22px; gap: 4px; }
+.sign-page .steps button { font: 500 13.5px var(--sans); letter-spacing: 0; text-transform: none; padding: 7px 12px; border-radius: 8px; }
+.sign-page .steps button.current { background: var(--panel); }
+.sign-page .frame { grid-template-columns: minmax(300px, 5fr) minmax(360px, 7fr); gap: 32px; padding: 0; }
+.sign-page .frame-copy { padding-top: 4px; top: 16px; }
+.sign-page .frame-center { min-height: 0; }
+.sign-page .eyebrow { display: none; }
+.sign-page .headline { font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 12px; }
+.sign-page .headline .second { font-size: 17px; font-weight: 500; letter-spacing: -0.005em; color: var(--muted); margin-top: 6px; }
+.sign-page .frame-actions { margin-top: 20px; }
+.sign-page .big-amount { font-size: 34px; letter-spacing: -0.03em; margin: 12px 0 8px; }
+.sign-page .kv dt { font-family: var(--sans); font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+.sign-page .difference, .sign-page .matched, .sign-page .lock, .sign-page .panel-head .accent { font-family: var(--sans); font-size: 13px; letter-spacing: 0; text-transform: none; }
+.sign-page .difference .num { font-family: var(--mono); }
+.sign-page .graph { max-height: 220px; }
+.sign-page .graph .node circle.ring { filter: none; }

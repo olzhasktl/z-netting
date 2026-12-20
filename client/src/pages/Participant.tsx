@@ -13,7 +13,7 @@ import { FIXTURE_CSV, SIMULATED_ADVANCE } from '../fixtures';
 import { createLocal, loadLocal, rolesInThisBrowser, saveLocal, type Local, type LocalRecord } from '../identity/store';
 import { parseInvoiceCsv } from '../ledger/csv';
 import { ApprovalRing, Network } from '../Network';
-import { applyCompanyNames, COMPANY, Copy, ErrorLine, errText, Frame, Hash, Json, ModeFlag, Panel, Positions, Shell, signedTaz, taz, tazUsd, usd, type Tone } from '../ui';
+import { applyCompanyNames, COMPANY, Copy, ErrorLine, errText, Frame, Hash, Json, Logo, ModeFlag, Panel, Positions, Shell, signedTaz, taz, tazUsd, usd, type Tone } from '../ui';
 
 const STEPS = ['Ledger', 'Earlier payments', 'Position', 'Signed plan', 'Settlement', 'Receipt'] as const;
 
@@ -87,11 +87,12 @@ export function Participant({ roundId, role }: { roundId: string; role: Party })
   useEffect(() => { setStep(null); }, [status]);
 
   const update = async (next: Local) => { await saveLocal(next); setLocal(next); };
+  const business = local?.invoiceSource === 'business demo selection';
   if (!local || !view) {
     return (
-      <Shell tone={error ? 'coral' : 'amber'} progress={0} count="..." meta={<span>{COMPANY[role]}</span>}>
+      <SignLayout tone={error ? 'coral' : 'amber'} roundId={roundId} business={business} meta={<span>Signing as {COMPANY[role]}</span>}>
         <Frame step="00" label="Loading" title="Loading" second="your round." sub={error ?? 'Reading local keys and round state.'} aside={<span />} />
-      </Shell>
+      </SignLayout>
     );
   }
   const submitted = view.positions[role]?.submitted;
@@ -102,16 +103,34 @@ export function Participant({ roundId, role }: { roundId: string; role: Party })
   const Step = STEP_VIEWS[current];
 
   return (
-    <Shell tone={tone} progress={(current + 1) / STEPS.length} count={`${String(current + 1).padStart(2, '0')} / 06  ${STATUS_LABEL[view.status]}${view.mode === 'simulation' ? ' / simulated' : ''}`}
-      meta={<><span>{role} {COMPANY[role]}</span><span className="sep">/</span><ModeFlag mode={view.mode} />{shared && <span className="flag-sim">Single-device demo</span>}</>}>
+    <SignLayout tone={tone} roundId={roundId} business={business}
+      meta={<><span>Signing as <strong>{COMPANY[role]}</strong></span><span>Status: {STATUS_LABEL[view.status]}</span><ModeFlag mode={view.mode} />{shared && <span className="flag-sim">Single-device demo</span>}</>}>
       <div className="steps" role="tablist">
         {STEPS.map((s, i) => (
-          <button key={s} className={i === current ? 'current' : i < auto ? 'done' : ''} disabled={i > auto} onClick={() => setStep(i)}>{String(i + 1).padStart(2, '0')} {s}</button>
+          <button key={s} className={i === current ? 'current' : i < auto ? 'done' : ''} disabled={i > auto} onClick={() => setStep(i)}>{i + 1}. {s}</button>
         ))}
       </div>
       <Step key={current} ctx={ctx} index={current} onTone={setTone} />
       <ErrorLine error={error} />
-    </Shell>
+    </SignLayout>
+  );
+}
+
+// Same chrome as the accounting workspace, so the act opened from its checklist reads
+// as part of the same application.
+function SignLayout({ tone, roundId, business, meta, children }: { tone: Tone; roundId: string; business: boolean; meta: ReactNode; children: ReactNode }) {
+  return (
+    <div className={`app sign-page tone-${tone}`}>
+      <header className="app-top">
+        <div className="sign-title">
+          <a className="brand" href="#/"><Logo />Z-Netting</a>
+          <span>Netting act {roundId.slice(0, 8)}</span>
+          {business && <a className="back" href="#/">Back to workspace</a>}
+        </div>
+        <div className="top-meta">{meta}</div>
+      </header>
+      <main className="app-content">{children}</main>
+    </div>
   );
 }
 
