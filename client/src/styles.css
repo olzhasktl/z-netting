@@ -349,3 +349,11 @@ textarea { min-height: 140px; resize: vertical; }
 .sign-page .difference .num { font-family: var(--mono); }
 .sign-page .graph { max-height: 220px; }
 .sign-page .graph .node circle.ring { filter: none; }
+.savings { display: grid; grid-template-columns: 1fr 40px 1fr 1fr; align-items: center; gap: 18px; margin: 16px 0; }
+.savings .label { margin-top: 0; }
+.savings-big { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.savings-big.ok { color: var(--mint); }
+.savings-arrow { height: 2px; background: var(--rule); position: relative; }
+.savings-arrow::after { content: ''; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--rule); border-right: 0; }
+.next-step { margin-top: 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--amber) 40%, var(--rule)); border-radius: 8px; display: grid; gap: 10px; justify-items: start; }
+.next-step p { margin: 0; font-size: 14px; color: var(--paper); }

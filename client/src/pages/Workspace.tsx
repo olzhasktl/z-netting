@@ -181,6 +181,7 @@ function Overview(ctx: Ctx) {
         <Kpi label="Can be offset" units={offset} tone={opp?.executable ? 'ok' : opp ? 'warn' : ''} note={opp ? (opp.executable ? 'Matched documents in one cycle' : 'Estimate, see the proposal') : 'No netting cycle yet'} />
         <Kpi label="To pay after netting" units={(due < 0n ? -due : 0n).toString()} note={opp ? 'For the documents in the proposal' : 'No proposal yet'} />
       </div>
+      {opp && <Savings opp={opp} />}
       <div className="ws-grid">
         <div className="ws-col">
           {settledRound && !opp ? <SettledCard round={settledRound} me={me} /> : <OpportunityCard {...ctx} />}
@@ -190,6 +191,24 @@ function Overview(ctx: Ctx) {
         </div>
       </div>
     </div>
+  );
+}
+
+// The group-level payoff of the proposal: what would move without netting versus with it.
+function Savings({ opp }: { opp: Opportunity }) {
+  const open = BigInt(opp.openTotal);
+  if (open === 0n) return null;
+  const before = opp.edges.filter((e) => BigInt(e.open) > 0n).length;
+  const after = opp.transfers.length;
+  const pct = ((Number(open - BigInt(opp.transferTotal)) / Number(open)) * 100).toFixed(2);
+  const payments = (n: number) => `${n} ${n === 1 ? 'payment' : 'payments'}`;
+  return (
+    <section className="panel savings">
+      <div><div className="label">Without netting</div><div className="savings-big">≈ {usd(opp.openTotal)}</div><div className="hint">{payments(before)} across the group, {taz(opp.openTotal)} TAZ</div></div>
+      <div className="savings-arrow" aria-hidden="true" />
+      <div><div className="label">With netting</div><div className="savings-big ok">≈ {usd(opp.transferTotal)}</div><div className="hint">{payments(after)}, {taz(opp.transferTotal)} TAZ</div></div>
+      <div><div className="label">Less money moved</div><div className="savings-big ok">{pct}%</div><div className="hint">{opp.executable ? 'For the invoices in this proposal' : 'Estimate until every wallet is checked'}</div></div>
+    </section>
   );
 }
 
@@ -583,6 +602,12 @@ function Opportunities(ctxAll: Ctx) {
           <div className="frame-actions">
             <button className="primary" disabled={!opp.executable || busy || !!active || (mode === 'testnet' && !testnetAvailable)} onClick={start}>{active ? 'Already sent for signature' : busy ? 'Sending...' : 'Send for signature'}</button>
           </div>
+          {!active && opp.companies.some((c) => !state.walletChecked[c]) && (
+            <div className="next-step">
+              <p><strong>Why the button is off:</strong> before signing, each company checks its own wallet for earlier payments, so no invoice is paid twice. Checked: {opp.companies.filter((c) => state.walletChecked[c]).length} of 3. Still to check: {opp.companies.filter((c) => !state.walletChecked[c]).map(companyName).join(', ')}. Switch company at the top to check the others.</p>
+              <button onClick={() => setTab('payments')}>Check wallet on Payments</button>
+            </div>
+          )}
           {mode === 'testnet'
             ? <p className="hint">Sending for signature opens a testnet netting act with three app keys in this browser. {companyName(DIRECTORY.find((d) => d.role === 'A')!.bin)} pays the remainder from its own wallet; this app never holds funds or keys.</p>
             : <p className="hint">Sending for signature opens a simulated netting act with three app keys in this browser. Reviewing never moves funds.</p>}
