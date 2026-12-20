@@ -12,6 +12,22 @@ export function taz(units: string): string {
 }
 export const signedTaz = (units: string) => (units.startsWith('-') || units === '0' ? taz(units) : `+${taz(units)}`);
 
+// Display only: TAZ has no market price, so dollars use a reference ZEC rate that the
+// Settings page can change. Protocol amounts, signatures and payments stay in TAZ.
+const RATE_KEY = 'znetting:usd-per-zec';
+export const DEFAULT_USD_PER_ZEC = 600;
+export function usdPerZec(): number {
+  const v = Number(localStorage.getItem(RATE_KEY));
+  return Number.isFinite(v) && v > 0 ? v : DEFAULT_USD_PER_ZEC;
+}
+export const setUsdPerZec = (v: number) => localStorage.setItem(RATE_KEY, String(v));
+const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+export function usd(units: string): string {
+  const n = (Number(units) / 1e8) * usdPerZec();
+  return USD.format(Math.abs(n) < 0.005 ? 0 : n);
+}
+export const tazUsd = (units: string) => `${taz(units)}\u00a0TAZ (≈\u00a0${usd(units)})`;
+
 export function Logo() {
   return (
     <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">

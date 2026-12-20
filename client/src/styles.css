@@ -322,3 +322,6 @@ textarea { min-height: 140px; resize: vertical; }
 .app .compare.docs td:last-child { text-align: left; white-space: normal; padding-left: 24px; }
 .app .compare.docs .reason { text-align: left; max-width: 340px; margin: 6px 0 4px; }
 .app .compare.docs th:last-child { padding-left: 24px; }
+.kpi-taz { font-size: 13px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.usd { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.app .preview-kv dd { word-break: normal; overflow-wrap: break-word; }

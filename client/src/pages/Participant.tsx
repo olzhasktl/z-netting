@@ -13,7 +13,7 @@ import { FIXTURE_CSV, SIMULATED_ADVANCE } from '../fixtures';
 import { createLocal, loadLocal, rolesInThisBrowser, saveLocal, type Local, type LocalRecord } from '../identity/store';
 import { parseInvoiceCsv } from '../ledger/csv';
 import { ApprovalRing, Network } from '../Network';
-import { applyCompanyNames, COMPANY, Copy, ErrorLine, errText, Frame, Hash, Json, ModeFlag, Panel, Positions, Shell, signedTaz, taz, type Tone } from '../ui';
+import { applyCompanyNames, COMPANY, Copy, ErrorLine, errText, Frame, Hash, Json, ModeFlag, Panel, Positions, Shell, signedTaz, taz, tazUsd, usd, type Tone } from '../ui';
 
 const STEPS = ['Ledger', 'Earlier payments', 'Position', 'Signed plan', 'Settlement', 'Receipt'] as const;
 
@@ -207,6 +207,7 @@ function EarlierPayments({ local, view, role, update, setError }: Ctx): FrameCon
             {local.records.map((r) => (
               <div key={r.txid}>
                 <div className="big-amount">{role === r.recipient ? '+' : '-'}{taz(r.units)}<span className="unit">TAZ</span></div>
+                <div className="hint">≈ {usd(r.units)} at the reference ZEC rate</div>
                 <div className="label">Shielded memo</div>
                 <div className="memo">{r.memo}</div>
                 <div className="label">TXID</div>
@@ -373,7 +374,7 @@ function SignedPlan(ctx: Ctx): FrameContent {
   return {
     tone: done || approved.length === 3 ? 'mint' : 'amber',
     title: done ? 'Nothing to pay.' : 'One plan.', second: done ? 'Round closed.' : 'Three approvals.',
-    sub: zero ? 'All positions are zero after reconciliation.' : `Plan: ${COMPANY.A} pays ${COMPANY.B} ${view.plan ? taz(view.plan[4][3] ?? '0') : ''} TAZ.`,
+    sub: zero ? 'All positions are zero after reconciliation.' : `Plan: ${COMPANY.A} pays ${COMPANY.B} ${view.plan ? tazUsd(view.plan[4][3] ?? '0') : ''}.`,
     soft: hash ? <>Plan hash <Hash value={hash} /></> : undefined,
     actions: !mine && view.status === 'review' && (
       <>
@@ -480,7 +481,7 @@ function Settlement({ local, view, role, update, refresh, setError }: Ctx): Fram
               {payFrom && <><dt>Pay from</dt><dd className="mono">{payFrom}</dd></>}
               <dt>Network</dt><dd>{view.network}</dd>
               <dt>Address</dt><dd className="mono">{plan[4][2]} <Copy text={plan[4][2]!} /></dd>
-              <dt>Amount</dt><dd className="mono">{formatUnits(units)} TAZ <Copy text={formatUnits(units)} /></dd>
+              <dt>Amount</dt><dd className="mono">{formatUnits(units)} TAZ <Copy text={formatUnits(units)} /> <span className="usd">≈ {usd(units)}</span></dd>
               <dt>Memo</dt><dd className="mono">{s.memo} <Copy text={s.memo} /></dd>
               <dt>URI</dt><dd><Copy text={s.uri} label="Copy URI" /></dd>
             </dl>

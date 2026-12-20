@@ -12,7 +12,7 @@ import { useDemoState, type DemoState, type SettleMode, type StartedRound } from
 import { SIMULATED_ADVANCE } from '../fixtures';
 import { parseBusinessCsv, TEMPLATE_HEADER, type ImportResult } from '../ledger/businessImport';
 import { Network, type EdgeSpec } from '../Network';
-import { applyCompanyNames, ErrorLine, errText, Json, Logo, Panel, taz, type Tone } from '../ui';
+import { applyCompanyNames, ErrorLine, errText, Json, Logo, Panel, setUsdPerZec, taz, tazUsd, usd, usdPerZec, type Tone } from '../ui';
 
 type Tab = 'overview' | 'obligations' | 'payments' | 'netting' | 'settings';
 const TABS: [Tab, string, string][] = [
@@ -109,6 +109,7 @@ export function Workspace() {
             <span>Chief accountant</span>
             <span>As of 20.12.2026</span>
             <span className={mode === 'testnet' ? 'flag-net' : 'flag-sim'}>{mode === 'testnet' ? 'Zcash testnet' : 'Simulation: wallets not configured'}</span>
+            <span title="TAZ is test ZEC with no market price. Dollar amounts use the reference rate from Settings.">TAZ = test ZEC, 1 ZEC ≈ {usd('100000000')}</span>
             <span className="flag-sim">Synthetic companies</span>
           </div>
         </header>
@@ -142,11 +143,12 @@ interface Ctx {
   showGraph: boolean;
 }
 
-function Kpi({ label, value, note, tone }: { label: string; value: string; note: string; tone?: string }) {
+function Kpi({ label, units, note, tone }: { label: string; units: string; note: string; tone?: string }) {
   return (
     <div className="kpi">
       <div className="label">{label}</div>
-      <div className={`kpi-value ${tone ?? ''}`}>{value}<span className="unit">TAZ</span></div>
+      <div className={`kpi-value ${tone ?? ''}`}>≈ {usd(units)}</div>
+      <div className="kpi-taz">{taz(units)} TAZ</div>
       <div className="hint">{note}</div>
     </div>
   );
@@ -174,10 +176,10 @@ function Overview(ctx: Ctx) {
   return (
     <div className="enter">
       <div className="kpis kpis-4">
-        <Kpi label="Payables" value={taz(totals.payables)} note="Per your ledger, minus confirmed payments" />
-        <Kpi label="Receivables" value={taz(totals.receivables)} note="Per your ledger" />
-        <Kpi label="Can be offset" value={taz(offset)} tone={opp?.executable ? 'ok' : opp ? 'warn' : ''} note={opp ? (opp.executable ? 'Matched documents in one cycle' : 'Estimate, see the proposal') : 'No netting cycle yet'} />
-        <Kpi label="To pay after netting" value={taz((due < 0n ? -due : 0n).toString())} note={opp ? 'For the documents in the proposal' : 'No proposal yet'} />
+        <Kpi label="Payables" units={totals.payables} note="Per your ledger, minus confirmed payments" />
+        <Kpi label="Receivables" units={totals.receivables} note="Per your ledger" />
+        <Kpi label="Can be offset" units={offset} tone={opp?.executable ? 'ok' : opp ? 'warn' : ''} note={opp ? (opp.executable ? 'Matched documents in one cycle' : 'Estimate, see the proposal') : 'No netting cycle yet'} />
+        <Kpi label="To pay after netting" units={(due < 0n ? -due : 0n).toString()} note={opp ? 'For the documents in the proposal' : 'No proposal yet'} />
       </div>
       <div className="ws-grid">
         <div className="ws-col">
@@ -193,9 +195,9 @@ function Overview(ctx: Ctx) {
 
 function myRemainder(opp: Opportunity, me: string) {
   const p = BigInt(opp.positions[me] ?? '0');
-  if (p < 0n) return { text: `${taz((-p).toString())} TAZ left to pay`, tone: 'warn' };
-  if (p > 0n) return { text: `${taz(p.toString())} TAZ to receive`, tone: 'ok' };
-  return { text: 'Nothing left to pay', tone: 'ok' };
+  if (p < 0n) return { units: (-p).toString(), label: 'left to pay', tone: 'warn' };
+  if (p > 0n) return { units: p.toString(), label: 'to receive', tone: 'ok' };
+  return { units: null, label: 'Nothing left to pay', tone: 'ok' };
 }
 
 function OpportunityCard({ opp, me, mine, state, update, setTab }: Ctx) {
@@ -213,10 +215,10 @@ function OpportunityCard({ opp, me, mine, state, update, setTab }: Ctx) {
     <section className={`panel opp ${opp.executable ? 'opp-ready' : ''}`}>
       <div className="panel-head"><span>Netting proposal</span><span className={opp.executable ? 'ok' : 'warn'}>{opp.executable ? 'ready to sign' : 'estimate only'}</span></div>
       <div className="opp-figures">
-        <div><div className="opp-big ok">{taz(opp.offsetPerCompany)} TAZ</div><div className="label">can be offset</div></div>
-        <div><div className={`opp-big ${rest.tone}`}>{rest.text.replace(/ TAZ.*/, ' TAZ')}</div><div className="label">{rest.text.replace(/^[\d.]+ TAZ /, '')}</div></div>
+        <div><div className="opp-big ok">{taz(opp.offsetPerCompany)} TAZ</div><div className="label">can be offset, ≈ {usd(opp.offsetPerCompany)}</div></div>
+        <div><div className={`opp-big ${rest.tone}`}>{rest.units ? `${taz(rest.units)} TAZ` : rest.label}</div><div className="label">{rest.units ? `${rest.label}, ≈ ${usd(rest.units)}` : ''}</div></div>
       </div>
-      <p className="sub">Offset {taz(opp.offsetPerCompany)} TAZ of your payables. {opp.transfers.length ? `One transfer of ${taz(opp.transferTotal)} TAZ remains for these three invoices.` : 'No transfer remains for these three invoices.'}</p>
+      <p className="sub">Offset {tazUsd(opp.offsetPerCompany)} of your payables. {opp.transfers.length ? `One transfer of ${tazUsd(opp.transferTotal)} remains for these three invoices.` : 'No transfer remains for these three invoices.'}</p>
       <ul className="local-list">
         {opp.edges.filter((e) => e.obligation.debtor === me || e.obligation.creditor === me).map((e) => (
           <li key={e.obligation.key}><span>{e.obligation.documentNo} {e.obligation.debtor === me ? `to ${companyName(e.obligation.creditor)}` : `from ${companyName(e.obligation.debtor)}`}</span><span className="num">{taz(e.open)}</span></li>
@@ -237,12 +239,13 @@ function OpportunityCard({ opp, me, mine, state, update, setTab }: Ctx) {
 }
 
 function SettledCard({ round, me }: { round: StartedRound; me: string }) {
+  const myAbs = (BigInt(round.positions[me] ?? '0') < 0n ? -BigInt(round.positions[me]) : BigInt(round.positions[me] ?? '0')).toString();
   return (
     <section className="panel opp opp-ready">
       <div className="panel-head"><span>Netting act {round.roundId.slice(0, 8)} / {round.mode === 'testnet' ? 'testnet settlement' : 'simulated settlement'}</span><span className="ok">closed</span></div>
       <div className="opp-figures">
         <div><div className="opp-big ok">{round.keys.length} documents</div><div className="label">closed by the signed plan</div></div>
-        <div><div className="opp-big">{taz((BigInt(round.positions[me] ?? '0') < 0n ? -BigInt(round.positions[me]) : BigInt(round.positions[me] ?? '0')).toString())} TAZ</div><div className="label">{BigInt(round.positions[me] ?? '0') < 0n ? 'paid in one transfer' : BigInt(round.positions[me] ?? '0') > 0n ? 'received' : 'no transfer'}</div></div>
+        <div><div className="opp-big">{taz(myAbs)} TAZ</div><div className="label">{BigInt(round.positions[me] ?? '0') < 0n ? 'paid in one transfer' : BigInt(round.positions[me] ?? '0') > 0n ? 'received' : 'no transfer'}, ≈ {usd(myAbs)}</div></div>
       </div>
       {round.mode === 'testnet'
         ? <p className="sub">One shielded testnet payment, confirmed by the recipient.<span className="soft">{companyName(DIRECTORY.find((d) => d.role === 'B')!.bin)} matched it in its own wallet and signed the receipt; this app does not verify the chain itself. Other documents stay open and nothing was posted to 1C.</span></p>
@@ -297,7 +300,7 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
     <Panel title="Wallet reconciliation" right={checked ? <span className="ok">payments checked</span> : <span className="warn">not checked</span>}>
       {mode === 'simulation' && relevant && !applied && (
         <div className="pay-line">
-          <span className="num">{me === ADVANCE.recipientBin ? '+' : '-'}{taz(ADVANCE.units)} TAZ</span>
+          <span className="num">{me === ADVANCE.recipientBin ? '+' : '-'}{taz(ADVANCE.units)} TAZ <span className="usd">≈ {usd(ADVANCE.units)}</span></span>
           <span className="memo small">{ADVANCE.memo}</span>
           <span className="pill warn">in wallet, not in ledger</span>
         </div>
@@ -305,7 +308,7 @@ function PaymentsPanel({ state, update, me, mine, setError, mode }: Ctx) {
       {records.length === 0 && !(mode === 'simulation' && relevant && !applied) && <p className="hint">No earlier shielded payments recorded.</p>}
       {records.map((r) => (
         <div key={r.txid} className="pay-line">
-          <span className="num">{me === r.recipientBin ? '+' : '-'}{taz(r.units)} TAZ</span>
+          <span className="num">{me === r.recipientBin ? '+' : '-'}{taz(r.units)} TAZ <span className="usd">≈ {usd(r.units)}</span></span>
           <span className="memo small">{r.memo}</span>
           <span className={`pill ${r.source === 'simulation' ? 'warn' : ''}`}>{r.source === 'manual' ? `wallet / ${r.confirmations} conf` : r.source}</span>
           <button className="small ghost" onClick={() => remove(r.txid)}>Remove</button>
@@ -367,7 +370,7 @@ function ObligationTable({ rows, me, compact, filter }: { rows: Obligation[]; me
   return (
     <Panel title="Documents / per your ledger" right={`${shown.length} rows`}>
       <table className="compare docs">
-        <thead><tr><th>Document</th><th>Counterparty</th>{!compact && <th className="num">Original</th>}<th className="num">Open</th><th>Status</th></tr></thead>
+        <thead><tr><th>Document</th><th>Counterparty</th>{!compact && <th className="num">Original, TAZ</th>}<th className="num">Open, TAZ</th><th>Status</th></tr></thead>
         <tbody>
           {shown.map((o) => {
             const side = o.sides.find((s) => s.owner === me)!;
@@ -378,7 +381,7 @@ function ObligationTable({ rows, me, compact, filter }: { rows: Obligation[]; me
                 <td><div>{o.documentNo}</div><div className="hint mono">{o.documentDate}</div></td>
                 <td><div>{companyName(cp)}</div><div className="hint">{o.debtor === me ? 'We owe' : 'Owed to us'}</div></td>
                 {!compact && <td className="num">{sign}{taz(side.units)}</td>}
-                <td className="num">{o.status === 'settled' || side.open === '0' ? taz('0') : `${sign}${taz(side.open)}`}</td>
+                <td className="num">{o.status === 'settled' || side.open === '0' ? taz('0') : `${sign}${taz(side.open)}`}<div className="hint">≈ {o.status === 'settled' ? usd('0') : usd(side.open)}</div></td>
                 <td>
                   <span className={`pill ${STATUS_TONE[o.status]}`}>{STATUS_TEXT[o.status]}</span>
                   <div className="hint reason">{o.reason}{o.sides.some((s) => s.synthetic) ? ' (Synthetic counterpart response)' : ''}</div>
@@ -479,8 +482,8 @@ function ImportPreview({ preview, company, onConfirm, onCancel }: { preview: { f
           <dl className="kv preview-kv">
             <dt>Columns</dt><dd>{Object.values(result.columns).join(', ')} ({result.delimiter === ';' ? 'semicolon' : 'comma'})</dd>
             <dt>Counterparties</dt><dd>{cps.map((c) => `${companyName(c)} (${COMPANY_STATUS[DIRECTORY.find((d) => d.bin === c)?.status ?? 'invitation_pending']})`).join(', ')}</dd>
-            <dt>To pay</dt><dd className="num left">{taz(pay.toString())} TAZ</dd>
-            <dt>To receive</dt><dd className="num left">{taz(rec.toString())} TAZ</dd>
+            <dt>To pay</dt><dd className="num left">{tazUsd(pay.toString())}</dd>
+            <dt>To receive</dt><dd className="num left">{tazUsd(rec.toString())}</dd>
           </dl>
         </>
       )}
@@ -559,7 +562,7 @@ function Opportunities(ctxAll: Ctx) {
       <div className="ws-col">
         <Panel title="Netting proposal / documents in the cycle" right={network ? 'whole cycle (demo)' : `${companyName(me)} documents`}>
           <table className="compare">
-            <thead><tr><th>Document</th><th>Original</th><th>Paid earlier</th><th>Offset</th><th>Remaining</th></tr></thead>
+            <thead><tr><th>Document</th><th>Original, TAZ</th><th>Paid earlier</th><th>Offset</th><th>Remaining</th></tr></thead>
             <tbody>
               {shown.map((e) => (
                 <tr key={e.obligation.key}>
@@ -571,9 +574,9 @@ function Opportunities(ctxAll: Ctx) {
           </table>
           {!network && hidden > 0 && <p className="hint">{hidden} more document between other members is part of the cycle and hidden from {companyName(me)}.</p>}
           <dl className="kv preview-kv">
-            <dt>Cycle total</dt><dd>{taz(opp.originalTotal)} TAZ in three invoices, {taz(opp.paidTotal)} paid earlier, {taz(opp.openTotal)} open</dd>
-            <dt>Offset</dt><dd>{taz(opp.offsetPerCompany)} TAZ per company, {taz(opp.nettedTotal)} across the cycle</dd>
-            <dt>Transfer</dt><dd>{opp.transfers.length ? opp.transfers.map((t) => `${companyName(t.from)} pays ${companyName(t.to)} ${taz(t.units)} TAZ`).join('; ') : 'none'}</dd>
+            <dt>Cycle total</dt><dd>{tazUsd(opp.originalTotal)} in three invoices, {taz(opp.paidTotal)} paid earlier, {taz(opp.openTotal)} open</dd>
+            <dt>Offset</dt><dd>{tazUsd(opp.offsetPerCompany)} per company, {tazUsd(opp.nettedTotal)} across the cycle</dd>
+            <dt>Transfer</dt><dd>{opp.transfers.length ? opp.transfers.map((t) => `${companyName(t.from)} pays ${companyName(t.to)} ${tazUsd(t.units)}`).join('; ') : 'none'}</dd>
             {BigInt(opp.openTotal) > 0n && <><dt>Volume</dt><dd>Transfers down {((Number(BigInt(opp.openTotal) - BigInt(opp.transferTotal)) / Number(opp.openTotal)) * 100).toFixed(2)}% for the open obligations of this cycle only. Fees not included.</dd></>}
           </dl>
           {opp.blockers.map((b) => <p key={b} className="hint warn">{b}</p>)}
@@ -677,7 +680,7 @@ function Settlements({ state, setError, opportunities }: Ctx) {
         const issued = ['approved', 'awaiting_recipient', 'needs_review'].includes(r.status);
         const payer = Object.entries(r.positions).find(([, v]) => BigInt(v) < 0n);
         const payee = Object.entries(r.positions).find(([, v]) => BigInt(v) > 0n);
-        const amount = payer ? taz((-BigInt(payer[1])).toString()) : '0.000';
+        const amount = payer ? tazUsd((-BigInt(payer[1])).toString()) : '0.000 TAZ';
         const st = r.status;
         const stepsDone = [
           st !== 'collecting',
@@ -689,7 +692,7 @@ function Settlements({ state, setError, opportunities }: Ctx) {
         const steps: [string, ReactNode][] = [
           ['Net balances signed by all three companies', PARTIES.map((p) => link(p, `Sign as ${companyName(binOf(p))}`))],
           ['Netting act approved by all three companies', PARTIES.map((p) => link(p, `Approve as ${companyName(binOf(p))}`))],
-          [payer && payee ? `${companyName(payer[0])} pays ${companyName(payee[0])} ${amount} TAZ${state.wallets?.[payer[0]] ? ` from ${state.wallets[payer[0]].slice(0, 12)}...` : ''}` : 'No transfer needed', payer ? link('A', `Pay as ${companyName(payer[0])}`) : null],
+          [payer && payee ? `${companyName(payer[0])} pays ${companyName(payee[0])} ${amount}${state.wallets?.[payer[0]] ? ` from ${state.wallets[payer[0]].slice(0, 12)}...` : ''}` : 'No transfer needed', payer ? link('A', `Pay as ${companyName(payer[0])}`) : null],
           [payee ? `${companyName(payee[0])} confirms receipt; documents close` : 'Documents close', payee ? link('B', `Confirm as ${companyName(payee[0])}`) : null],
         ];
         const next = stepsDone.indexOf(false);
@@ -727,6 +730,25 @@ function Settlements({ state, setError, opportunities }: Ctx) {
 // Settings / wallets: which wallet each group member settles with. Only the recipient's
 // address matters to the protocol, and it is fixed on the coordinator; this page shows it
 // and lets the company check it against its own wallet.
+function RatePanel({ update }: Pick<Ctx, 'update'>) {
+  const [v, setV] = useState(String(usdPerZec()));
+  const n = Number(v);
+  const ok = Number.isFinite(n) && n > 0;
+  return (
+    <Panel title="Dollar equivalent" right={`1 ZEC ≈ ${usd('100000000')}`}>
+      <p className="sub compact-sub">Reference rate<span className="soft">TAZ is test ZEC and has no market price. Dollar amounts show what the same sum would be worth in ZEC at this rate. Signatures, memos and payments stay in TAZ.</span></p>
+      <label className="field">USD per 1 ZEC
+        <input value={v} inputMode="decimal" onChange={(e) => {
+          setV(e.target.value);
+          const x = Number(e.target.value);
+          if (Number.isFinite(x) && x > 0) { setUsdPerZec(x); update((s) => ({ ...s })); }
+        }} />
+      </label>
+      {!ok && <p className="bad">Enter a positive number, for example 600.</p>}
+    </Panel>
+  );
+}
+
 function Settings({ state, update, me, bAddress }: Ctx & { bAddress: string | null }) {
   const wallets = state.wallets ?? {};
   const set = (bin: string, v: string) => update((s) => ({ ...s, wallets: { ...(s.wallets ?? {}), [bin]: v.trim() } }));
@@ -754,6 +776,7 @@ function Settings({ state, update, me, bAddress }: Ctx & { bAddress: string | nu
           </Panel>
         );
       })}
+      <RatePanel update={update} />
       <Panel title="What the app never asks for">
         <p className="hint">No seed phrase, spending key or viewing key. Each company pays from its own wallet; the app records the TXID copied from it, and the recipient confirms what its wallet shows.</p>
       </Panel>
