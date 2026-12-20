@@ -108,6 +108,17 @@ Requires `ZN_B_ADDRESS` in `.env` (B's wallet address) and two testnet wallets: 
 4. A and B record the earlier payment (Simulation offers a labelled synthetic one). Each company signs its position; then all three approve the plan.
 5. A pays with its own wallet from the QR code and records the TXID. B matches the incoming payment and signs the receipt.
 
+## Testnet run (20 December 2026)
+
+The business scenario was settled on Zcash testnet from the workspace, with two Zingo PC wallets (A pays, B receives):
+
+| Step | TXID |
+|---|---|
+| Earlier advance, 0.004 TAZ A to B, memo `ZN2:P:b3ccf605eaed66cfc36cb0cdcf394509` (INV-01) | [`d0594569...0c481`](https://testnet.zecblock.com/tx/d0594569d357f1846a7ac42d62365f30dfe72ea84fac418658d90df4daf0c481) |
+| Settlement, 0.006 TAZ A to B, memo `ZN2:S:5b7187fb7c0081eb81f12876947cce091cada6a90a2097053eed39d8ec940f02` (the signed plan hash) | [`baf143df...5b655b`](https://testnet.zecblock.com/tx/baf143df683357634889d5fdcca06240bb590f7381c715d85ca3384be55b655b) |
+
+Round `rNC_p-DMlHR-ihwX`: positions A -0.006, B +0.006, C 0; 3/3 approvals; B matched address, amount, memo and TXID in its wallet (1 confirmation) and signed the receipt; the workspace verified the exported record and closed INV-01 and INV-03. Amounts, addresses and memos are encrypted on chain, so the explorer shows only that the transactions exist.
+
 ## Testing
 
 ```bash
