@@ -1,0 +1,3 @@
+﻿company_bin,as_of,counterparty_bin,counterparty_name,document_no,document_date,direction,amount,currency
+000000000002,2026-12-20,000000000001,Astana Construction,INV-01,2026-12-08,receivable,0.100,TAZ
+000000000002,2026-12-20,000000000003,TransLogistics,INV-02,2026-12-09,payable,0.090,TAZ

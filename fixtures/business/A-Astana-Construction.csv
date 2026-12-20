@@ -1,0 +1,5 @@
+﻿company_bin,as_of,counterparty_bin,counterparty_name,document_no,document_date,direction,amount,currency
+000000000001,2026-12-20,000000000002,KazBeton,INV-01,2026-12-08,payable,0.100,TAZ
+000000000001,2026-12-20,000000000003,TransLogistics,INV-03,2026-12-10,receivable,0.090,TAZ
+000000000001,2026-12-20,000000000004,Almaty Steel,INV-04,2026-12-11,payable,0.024,TAZ
+000000000001,2026-12-20,000000000005,City Development,INV-05,2026-12-12,receivable,0.016,TAZ
