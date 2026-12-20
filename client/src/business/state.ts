@@ -10,6 +10,8 @@ import { parseBusinessCsv } from '../ledger/businessImport';
 import { ALMATY_RESPONSE, AS_OF, DIRECTORY } from './demoData';
 import { SAMPLE_CSV, TOKENS } from './samples';
 
+export type SettleMode = 'simulation' | 'testnet';
+
 export interface Snapshot { rows: BusinessRow[]; file: string; source: 'sample' | 'import'; importedAt: string }
 
 export interface StartedRound {
@@ -22,6 +24,8 @@ export interface StartedRound {
   applied: boolean;
   keys: string[]; // obligation keys of the selected documents
   positions: Record<string, string>;
+  mode?: SettleMode; // missing in rounds stored before testnet support: simulation
+  txid?: string; // settlement TXID from the verified record
 }
 
 export interface DemoState {
@@ -34,6 +38,7 @@ export interface DemoState {
   declined: string[];
   rounds: StartedRound[];
   settled: string[];
+  mode?: SettleMode;
 }
 
 const KEY = 'znetting:business-demo:v1';

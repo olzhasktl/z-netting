@@ -565,7 +565,7 @@ function Receipt({ local, view, role, refresh, setError }: Ctx): FrameContent {
   if (confirmed) {
     return {
       tone: 'mint', title: `${taz(plan[4][3] ?? '0')} TAZ`, second: view.mode === 'simulation' ? 'Simulated receipt.' : 'Recipient confirmed.',
-      sub: view.mode === 'simulation' ? 'Simulation: no payment was made.' : 'Supply matched amount, memo and TXID in its own wallet and signed.',
+      sub: view.mode === 'simulation' ? 'Simulation: no payment was made.' : `${COMPANY.B} matched amount, memo and TXID in its own wallet and signed.`,
       soft: 'This is the recipient\'s signed confirmation, not an independent chain verification.',
       aside: (
         <>
