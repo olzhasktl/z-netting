@@ -29,10 +29,22 @@ Z-Netting fixes that before any money moves:
 
 Invoices total 0.280 TAZ; 0.004 was paid earlier; 0.270 is netted; 0.006 remains to transfer. That is 97.83% less transfer volume than the open balance, fees not included. All amounts are testnet TAZ; there are no exchange rates.
 
+### Business workspace
+
+The app opens on a finance manager's workspace for a synthetic group of five companies. Astana Construction is the default view; KazBeton and TransLogistics have already loaded their sample ledgers. The workspace answers one question: which invoices can we clear without paying twice?
+
+1. **Import.** Upload a CSV export of open payables and receivables (comma or semicolon, UTF-8 with or without BOM, English or Russian headers). A preview shows rows, counterparties, totals and errors by line before anything is saved. A file with any invalid row is not imported.
+2. **Match.** Each document is compared with the counterparty's own row for the same document number. Statuses: Matched, Disputed (amounts differ), Pending (an earlier payment recorded on one side only), Not connected (the counterparty has not joined), Excluded and Settled. Payments link to a document only through their memo token, never by amount.
+3. **Discover.** Matched documents that form a cycle become a netting opportunity: for Astana Construction, 0.090 TAZ can be offset and 0.006 TAZ is left to pay. Until every wallet is checked, the figure is labelled an estimate.
+4. **Approve and settle.** Start approvals opens an ordinary Simulation round (the same signed protocol as below) with three app keys in this browser. When the round reaches Recipient confirmed, the workspace exports the settlement record, verifies every signature locally, and only then marks the selected documents Settled. Astana Construction is left with 0.024 TAZ payable (Almaty Steel, disputed) and 0.016 TAZ receivable (City Development, not connected).
+
+The original three-company walkthrough and the manual round screens stay available under **Advanced / open existing round** (`#/walkthrough`).
+
 ### Who sees what
 
 - **A company** sees its own invoices and the shared plan (three net positions, B's address, the amount). With three participants, someone can sometimes infer others' amounts from the plan.
 - **The coordinator** sees app keys, net positions, the plan, signatures, the settlement TXID and Supply's receipt. It never receives invoices, invoice tokens, counterparties or the earlier payment. The plan screen shows its raw API response under "What the coordinator sees". It listens on loopback only.
+- **The business workspace** keeps every imported ledger in this browser's localStorage. Only the three signed net positions, as in a manual round, reach the coordinator; no BIN, document number, ledger row or earlier payment is sent. The Opportunities tab shows the exact positions-only payload. For the demo one browser holds all three synthetic ledgers so a presenter can switch roles; in a real group each company would see only its own rows.
 - **A chain observer** sees that a shielded transaction happened. Address, amount and memo stay encrypted. Network-level anonymity is not claimed.
 
 ## Zcash Integration
@@ -70,7 +82,17 @@ npm start          # http://127.0.0.1:8787
 
 Development mode, in two terminals: `npm run dev:server` and `npm run dev:client` (Vite on http://127.0.0.1:5173, proxying `/api`).
 
-1. Open the start page for the jury walkthrough (synthetic example; arrow keys move between scenes), then **Start a round**.
+**Business demo (Simulation, about three minutes):**
+
+1. Open http://127.0.0.1:8787. The workspace for Astana Construction is empty.
+2. Obligations, then **Load sample for Astana Construction** (or upload `fixtures/business/A-Astana-Construction.csv`), then **Confirm import**. Overview shows payables 0.124, receivables 0.106, and a 0.090 TAZ estimate.
+3. Switch **View as** to KazBeton. Under Payments, tick "This payment is not reflected in the ledger I imported", apply the simulated 0.004 TAZ advance for INV-01 and mark the wallet checked. Back as Astana Construction, INV-01 is now Disputed and there is no opportunity: only one side recorded the payment. Do the same for Astana Construction, then mark TransLogistics' wallet checked. Payables are now 0.120 and the opportunity reads 0.090 offset, 0.006 left to pay.
+4. Opportunities, then **Start approvals**. Settlements shows one link per company; open each, sign the position, approve the plan. As Astana Construction record any 64-hex TXID; as KazBeton sign the simulated receipt.
+5. Back in the workspace, INV-01 and INV-03 are Settled and the settlement record can be downloaded. **Clear demo data** on the Obligations tab resets everything.
+
+**Manual round (testnet or simulation):**
+
+1. Open **Advanced / open existing round** for the jury walkthrough (synthetic example; arrow keys move between scenes), then **Start a round**.
 2. Choose **Start testnet round** or **Start simulation**, then **Show invite links**.
 3. Open each invite in its own browser context, so that each company has its own key storage. The links use `localhost` for A, `127.0.0.1` for B (a different origin), and a private window for C. If several companies share one browser, the app shows a permanent **Single-device demo** label.
 4. A and B record the earlier payment (Simulation offers a labelled synthetic one). Each company signs its position; then all three approve the plan.
@@ -82,7 +104,9 @@ Development mode, in two terminals: `npm run dev:server` and `npm run dev:client
 npm test
 ```
 
-37 Vitest checks, all passing at the latest commit:
+54 Vitest checks, all passing at the latest commit. `npm run typecheck` and `npm run build` are also clean.
+
+- **Business discovery (17, `tests/discovery.test.ts`):** CSV import with BOM, semicolons and Russian headers; whole-file rejection on a bad row; Matched, Disputed, Pending and Not connected statuses; the control figures 0.124/0.106, then 0.120, then 0.024/0.016 after settlement; one triangle with 0.090 per company and a 0.006 transfer; 0.016 left when INV-01 is 0.110 on both sides; a zero transfer with a 0.010 advance; a duplicate TXID applied once; estimate-only before wallet checks; a two-transfer cycle shown as preview only; and round inputs whose signed positions equal the opportunity.
 
 - **Netting:** partial payment reconciliation, one-sided records (UNBALANCED), duplicate, pending, unknown-invoice, wrong-network and overpaid payments, UNSUPPORTED_DIRECTION, and a one-atomic-unit discrepancy.
 - **Signatures:** a missing approval, a stale plan, a tampered amount or address, a foreign key, and position signatures covering role, amount and address.
@@ -101,7 +125,7 @@ npm test
   - the coordinator view contains no invoice data;
   - an exported record verifies locally and fails after one field is changed.
 
-The browser flow was also run end to end in Simulation mode: three companies, the advance, positions, 3/3 approvals, the tamper test, the QR request, the TXID and the receipt.
+The browser flow was also run end to end in Simulation mode: three companies, the advance, positions, 3/3 approvals, the tamper test, the QR request, the TXID and the receipt. The business demo was run end to end with a scripted Chromium session from an empty workspace to Settled, checking every control figure above, that none of the 40 API requests carried ledger data, and that the page logged no errors.
 
 ## Project Limitations
 
@@ -111,9 +135,14 @@ The browser flow was also run end to end in Simulation mode: three companies, th
 - **The coordinator is trusted.** It is honest-but-curious, local, and has no authentication beyond per-round invite secrets. The system does not prove that debts are real, prevent collusion or create a legal netting act. There is no MPC and no custom zero-knowledge protocol.
 - **Earlier payments are entered by hand.** They are typed from each wallet, one relevant output per transaction.
 - **Simulation mode moves no funds.** It is permanently labelled as such.
+- **The business workspace is a single-device demo.** All three synthetic ledgers and the three app keys live in one browser, and its rounds are Simulation only. A real deployment would give each company its own device and send invites across organisations.
+- **The business workspace is not accounting.** Nothing is posted to 1C or any ledger, and no debt is legally discharged. Wallet checks and the Almaty Steel counterpart response are synthetic toggles, and City Development never joins.
+- **Discovery is limited to the protocol's scope.** It finds three-company cycles, one document per edge, and marks an opportunity executable only when the result is one transfer A to B with C at zero (or no transfer). Other shapes are shown as preview only.
+- **Not built in this version:** XLSX import, a column-mapping dropdown, manual row entry, an accountant's statement export, KZT analysis-only import, several documents per edge, and an encrypted package for moving round data between browsers.
 
 ## AI usage, materials and licenses
 
-- **AI assistance.** The code and this README were written with substantial help from Claude Code (Anthropic). The netting rules were ported from an offline reference prototype prepared before the build, and the visual design follows the project's concept trailer. The test results above come from runs during the build.
+- **AI assistance.** The code and this README were written with substantial help from Claude Code (Anthropic), including the business workspace, import parser, claim matching and cycle discovery. The netting rules were ported from an offline reference prototype prepared before the build, and the visual design follows the project's concept trailer. The test results above come from runs during the build.
+- **Test data.** Every company, BIN (000000000001 to 000000000005), document and amount is synthetic. The business ledgers are in `fixtures/business/`; the walkthrough invoices are in `fixtures/A.csv`, `B.csv` and `C.csv`. No real company details are used.
 - **Libraries.** Fastify, Zod, React, Vite, Vitest, qrcode (MIT); Inter and JetBrains Mono fonts via Fontsource (SIL Open Font License 1.1).
 - **License.** MIT, see [LICENSE](LICENSE).

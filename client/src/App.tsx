@@ -22,6 +22,6 @@ export function App() {
   if (page === 'coordinator') return <Coordinator key={a ?? 'new'} roundId={a} />;
   if (page === 'join' && a && b) return <Join roundId={a} invite={b} />;
   if (page === 'round' && a && ['A', 'B', 'C'].includes(b)) return <Participant key={a + b} roundId={a} role={b as Party} />;
-  if (page === 'workspace') return <Workspace />;
-  return <Scenario onStart={() => { location.hash = '#/coordinator'; }} />;
+  if (page === 'walkthrough') return <Scenario onStart={() => { location.hash = '#/coordinator'; }} />;
+  return <Workspace />;
 }
