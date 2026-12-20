@@ -147,7 +147,7 @@ export function Scenario({ onStart }: { onStart: () => void }) {
   return (
     <Shell tone={s.tone} progress={(i + 1) / scenes.length} count={`${String(i + 1).padStart(2, '0')} / ${String(scenes.length).padStart(2, '0')}`}
       meta={<><ModeFlag mode="scenario" /><span className="sep">/</span><span>Amounts in testnet TAZ</span></>}>
-      <Frame key={i} step={String(i + 1).padStart(2, '0')} label={s.label} title={s.title} second={s.second} sub={s.sub} soft={s.soft}
+      <Frame key={i} center step={String(i + 1).padStart(2, '0')} label={s.label} title={s.title} second={s.second} sub={s.sub} soft={s.soft}
         actions={<>{s.actions}{nav}</>} aside={s.aside} />
     </Shell>
   );

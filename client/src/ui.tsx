@@ -49,12 +49,12 @@ export function ModeFlag({ mode }: { mode: 'simulation' | 'testnet' | 'scenario'
   return <span className="flag-sim">Synthetic example</span>;
 }
 
-export function Frame({ step, label, title, second, sub, soft, actions, aside }: {
+export function Frame({ step, label, title, second, sub, soft, actions, aside, center }: {
   step: string; label: string; title: ReactNode; second?: ReactNode; sub?: ReactNode; soft?: ReactNode;
-  actions?: ReactNode; aside: ReactNode;
+  actions?: ReactNode; aside: ReactNode; center?: boolean;
 }) {
   return (
-    <div className="frame enter" key={step + label}>
+    <div className={`frame enter${center ? ' frame-center' : ''}`} key={step + label}>
       <div className="frame-copy">
         <div className="eyebrow"><span>{step}</span><span className="sep">/</span><span>{label}</span></div>
         <h1 className="headline">{title}{second && <span className="second">{second}</span>}</h1>

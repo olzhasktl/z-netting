@@ -31,6 +31,13 @@ export async function verifyRecord(rec: SettlementRecord): Promise<{ ok: boolean
   await attempt('plan hash', async () => (await planHash(rec.plan)) === rec.planHash);
   await attempt('round or network in plan', async () => rec.plan[1] === rec.network && rec.plan[2] === rec.roundId);
   if (rec.plan[4].length) await attempt('settlement address equals B signed address', async () => rec.plan[4][2] === rec.bAddress);
+  // Unsigned labels must agree with signed content: the receipt method is signed by B,
+  // and the status follows from whether the plan has a payment.
+  await attempt('mode matches the signed receipt method', async () =>
+    (rec.mode === 'simulation' || rec.mode === 'testnet') &&
+    (!rec.receipt || rec.receipt.method === (rec.mode === 'simulation' ? 'simulation' : 'recipient_confirmed')));
+  await attempt('status matches the plan', async () =>
+    rec.status === (rec.plan[4].length ? 'recipient_confirmed' : 'closed_without_payment'));
   for (const [i, p] of PARTIES.entries()) {
     const row = rec.plan[3][i];
     const address = p === 'B' ? rec.bAddress : '';

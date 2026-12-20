@@ -80,6 +80,10 @@ describe('coordinator API', () => {
     const res = await verifyRecord(moved);
     expect(res.ok).toBe(false);
     expect(res.problems).toContain('plan hash');
+    const relabelled = { ...structuredClone(record), mode: 'simulation' };
+    expect((await verifyRecord(relabelled)).problems).toContain('mode matches the signed receipt method');
+    const restatused = { ...structuredClone(record), status: 'closed_without_payment' };
+    expect((await verifyRecord(restatused)).problems).toContain('status matches the plan');
   });
 
   it('builds the plan only after three positions and hides them until then', async () => {

@@ -64,6 +64,9 @@ body {
 /* Frame: headline on the left, live instrument on the right */
 .frame { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(360px, 6fr); gap: 56px; align-items: start; padding: 40px 0 8px; }
 .frame-copy { max-width: 560px; position: sticky; top: 24px; padding-top: 24px; }
+/* Walkthrough scenes are short, so they sit centred like the trailer frames */
+.frame-center { align-items: center; min-height: calc(100vh - 190px); padding-top: 0; }
+.frame-center .frame-copy { position: static; padding-top: 0; }
 .eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
 .eyebrow::before { content: ''; width: 22px; height: 2px; background: var(--accent); }
 .eyebrow .sep { color: var(--dim); }
@@ -201,6 +204,7 @@ textarea { min-height: 140px; resize: vertical; }
 
 @media (max-width: 960px) {
   .frame-copy { position: static; padding-top: 0; }
+  .frame-center { min-height: 0; }
   .shell { padding: 20px 20px 18px; }
   .frame { grid-template-columns: 1fr; gap: 32px; padding-top: 24px; }
   .split, .grid-2, .settle { grid-template-columns: 1fr; }

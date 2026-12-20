@@ -6,7 +6,7 @@ Zcash Build Weekend Kazakhstan, 20 December 2026. Category: Payments, Finance & 
 
 ## Team
 
-- Olzhas ([@olzhasktl](https://github.com/olzhasktl)): product, protocol, implementation, demo. Solo build.
+- Olzhas ([@olzhasktl](https://github.com/olzhasktl)): product, protocol, implementation, demo.
 
 ## Project Description
 
@@ -107,13 +107,13 @@ The browser flow was also run end to end in Simulation mode: three companies, th
 
 - **The receipt is a manual check.** Supply confirms what its own wallet shows. The app does not verify the chain independently and never shows "Wallet verified".
 - **The scope is fixed.** One payment, A pays B, C at zero, three companies. Any other direction is refused as UNSUPPORTED_DIRECTION, not rerouted.
-- **Keys are app keys, not legal identities.** The exported record proves internal consistency only; compare key fingerprints with a trusted source before relying on it elsewhere.
+- **Keys are app keys, not legal identities.** Browsers use the public keys the coordinator returns; the plan screen shows each fingerprint so participants can compare them out of band. The exported record proves internal consistency only; compare key fingerprints with a trusted source before relying on it elsewhere.
 - **The coordinator is trusted.** It is honest-but-curious, local, and has no authentication beyond per-round invite secrets. The system does not prove that debts are real, prevent collusion or create a legal netting act. There is no MPC and no custom zero-knowledge protocol.
 - **Earlier payments are entered by hand.** They are typed from each wallet, one relevant output per transaction.
 - **Simulation mode moves no funds.** It is permanently labelled as such.
 
 ## AI usage, materials and licenses
 
-- **AI assistance.** The code and this README were written with substantial help from Claude Code (Anthropic). The offline reference prototype of the netting rules, and the visual direction from the concept trailer, were prepared with AI assistants before the build. The author reviewed the logic and ran the tests.
+- **AI assistance.** The code and this README were written with substantial help from Claude Code (Anthropic). The netting rules were ported from an offline reference prototype prepared before the build, and the visual design follows the project's concept trailer. The test results above come from runs during the build.
 - **Libraries.** Fastify, Zod, React, Vite, Vitest, qrcode (MIT); Inter and JetBrains Mono fonts via Fontsource (SIL Open Font License 1.1).
 - **License.** MIT, see [LICENSE](LICENSE).

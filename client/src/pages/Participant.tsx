@@ -17,17 +17,28 @@ import { COMPANY, Copy, ErrorLine, errText, Frame, Hash, Json, ModeFlag, Panel, 
 
 const STEPS = ['Ledger', 'Earlier payments', 'Position', 'Signed plan', 'Settlement', 'Receipt'] as const;
 
-// Joining pins this browser's new key to the invite. The role comes from the invite.
-export function Join({ roundId, invite }: { roundId: string; invite: string }) {
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    (async () => {
+// One join per invite per page load, even if React runs the effect twice (StrictMode),
+// so a single key pair is created, stored and pinned.
+const joining = new Map<string, Promise<Party>>();
+function joinOnce(roundId: string, invite: string): Promise<Party> {
+  const key = `${roundId}/${invite}`;
+  if (!joining.has(key)) {
+    joining.set(key, (async () => {
       const role = invite.slice(0, 1) as Party;
       if (!PARTIES.includes(role)) throw new Error('This invite link is not valid.');
       const local = (await loadLocal(roundId, role)) ?? (await createLocal({ roundId, role, invite }, parseInvoiceCsv(role, FIXTURE_CSV[role])));
       await api.join(roundId, invite, local.publicKey);
-      location.replace(`#/round/${roundId}/${role}`);
-    })().catch((e) => setError(errText(e)));
+      return role;
+    })());
+  }
+  return joining.get(key)!;
+}
+
+// Joining pins this browser's new key to the invite. The role comes from the invite.
+export function Join({ roundId, invite }: { roundId: string; invite: string }) {
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    joinOnce(roundId, invite).then((role) => location.replace(`#/round/${roundId}/${role}`), (e) => setError(errText(e)));
   }, [roundId, invite]);
   return (
     <Shell tone={error ? 'coral' : 'amber'} progress={0.02} count="Joining" meta={<span>Pinning a new signing key</span>}>
@@ -244,13 +255,17 @@ function PositionStep({ local, view, role, update, refresh, setError }: Ctx): Fr
     } catch (e) { setError(errText(e)); }
   };
   const waiting = PARTIES.filter((p) => !view.positions[p]?.submitted);
+  const notJoined = PARTIES.filter((p) => !view.members[p]?.joined);
   return {
     tone: res.ok ? 'mint' : 'coral',
     title: res.ok ? signedTaz(res.position) : 'Check the ledger.',
     second: res.ok ? 'Your net position.' : 'Position refused.',
-    sub: res.ok ? (mine?.submitted ? `Submitted. Waiting for ${waiting.map((p) => COMPANY[p]).join(' and ') || 'the plan'}.` : 'This signed number is all the coordinator receives.') : res.error,
+    sub: !res.ok ? res.error
+      : mine?.submitted ? `Submitted. Waiting for ${waiting.map((p) => COMPANY[p]).join(' and ') || 'the plan'}.`
+      : notJoined.length ? `Waiting for ${notJoined.map((p) => COMPANY[p]).join(' and ')} to join before positions open.`
+      : 'This signed number is all the coordinator receives.',
     soft: res.ok && role === 'B' ? 'Supply also signs its verified testnet address for the settlement.' : undefined,
-    actions: res.ok && !mine?.submitted && <button className="primary" onClick={submit}>Sign and submit position</button>,
+    actions: res.ok && !mine?.submitted && <button className="primary" disabled={notJoined.length > 0} onClick={submit}>Sign and submit position</button>,
     aside: (
       <>
         {res.ok && (
