@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../server/app.js';
 import { SIMULATED_B_ADDRESS } from '../server/rounds.js';
+import { verifyRecord, type SettlementRecord } from '../shared/record.js';
 import { PARTIES, type Party, type Plan } from '../shared/netting.js';
 import {
   approveMessage, exportPublicKey, generateIdentity, planHash, positionMessage, receivedMessage,
@@ -72,6 +73,13 @@ describe('coordinator API', () => {
     expect(done.body.status).toBe('recipient_confirmed');
     const record = (await call('GET', `/api/rounds/${r.id}/export`, undefined, r.invites.C)).body;
     expect(record.receipt.method).toBe('recipient_confirmed');
+    expect((await verifyRecord(record as SettlementRecord)).ok).toBe(true);
+    const forged = structuredClone(record); forged.receipt.fields.units = '600001';
+    expect((await verifyRecord(forged)).problems).toContain('receipt signature B');
+    const moved = structuredClone(record); moved.plan[4][3] = '700000';
+    const res = await verifyRecord(moved);
+    expect(res.ok).toBe(false);
+    expect(res.problems).toContain('plan hash');
   });
 
   it('builds the plan only after three positions and hides them until then', async () => {

@@ -251,7 +251,7 @@ export function createRoundsService(db: Db, config: ServiceConfig) {
     if (v.status !== 'recipient_confirmed' && v.status !== 'closed_without_payment') fail(409, 'NOT_FINISHED');
     return {
       format: 'z-netting-record/1',
-      roundId: v.roundId, network: v.network, mode: v.mode, status: v.status,
+      roundId: v.roundId, network: v.network, mode: v.mode, status: v.status, bAddress: v.bAddress,
       plan: v.plan, planHash: v.planHash,
       publicKeys: Object.fromEntries(PARTIES.map((p) => [p, v.members[p].publicKey])),
       positionSignatures: Object.fromEntries(PARTIES.map((p) => [p, (v.positions[p] as { signature?: string }).signature])),
