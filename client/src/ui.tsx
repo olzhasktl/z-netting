@@ -101,6 +101,13 @@ export function ErrorLine({ error }: { error: string | null }) {
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const COMPANY: Record<'A' | 'B' | 'C', string> = { A: 'Builder', B: 'Supply', C: 'Cargo' };
+const WALKTHROUGH_NAMES = { A: 'Builder', B: 'Supply', C: 'Cargo' };
+const BUSINESS_NAMES = { A: 'Astana Construction', B: 'KazBeton', C: 'TransLogistics' };
+// Rounds started from the business workspace show the synthetic company names; the jury
+// walkthrough keeps its short names. Set before rendering the page that reads COMPANY.
+export function applyCompanyNames(business: boolean) {
+  Object.assign(COMPANY, business ? BUSINESS_NAMES : WALKTHROUGH_NAMES);
+}
 
 export function Positions({ positions, tone, title = 'Net position', right = 'TAZ' }: {
   positions: Record<'A' | 'B' | 'C', string | undefined>; tone: Tone; title?: string; right?: string;

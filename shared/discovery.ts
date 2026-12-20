@@ -1,6 +1,7 @@
 // Business layer on top of the settlement protocol: normalise accounting rows, pair
 // each company's claim with its counterparty's, find a debt cycle and turn it into the
 // inputs of an ordinary ZN2 round. Pure functions; nothing here talks to the server.
+import { formatUnits } from './zip321.js';
 import { ADVANCE_MEMO_RE, localPosition, NETWORK, type Invoice, type Observation, type Party } from './netting.js';
 
 export interface Company {
@@ -148,7 +149,7 @@ export function matchClaims({ directory, snapshots, payments, tokens, settled = 
     if (a.currency !== b.currency || a.asOf !== b.asOf) { set('excluded', 'Different currency or cut-off date on the two sides.'); continue; }
     if (a.documentDate !== b.documentDate) { set('disputed', `Document dates differ (${a.documentDate} and ${b.documentDate}). Check manually.`); continue; }
     if (sa.units !== sb.units) {
-      set('disputed', `Amounts differ by ${absDiff(sa.units, sb.units)} units: ${name(a.owner)} ${sa.units}, ${name(b.owner)} ${sb.units}.`);
+      set('disputed', `Amounts differ by ${tazText(absDiff(sa.units, sb.units))} TAZ: ${name(a.owner)} ${tazText(sa.units)}, ${name(b.owner)} ${tazText(sb.units)}.`);
       continue;
     }
     if (sa.applied !== sb.applied) {
@@ -160,6 +161,10 @@ export function matchClaims({ directory, snapshots, payments, tokens, settled = 
     set('matched', BigInt(sa.applied) > 0n ? 'Both ledgers agree, including the earlier payment.' : 'Both ledgers agree.', { original: sa.units, applied: sa.applied, open: sa.open });
   }
   return out.sort((x, y) => x.documentNo.localeCompare(y.documentNo));
+}
+
+function tazText(units: string) {
+  return formatUnits(units).replace(/(\.\d{3}\d*?)0+$/, '$1');
 }
 
 function absDiff(x: string, y: string) {

@@ -13,7 +13,7 @@ import { FIXTURE_CSV, SIMULATED_ADVANCE } from '../fixtures';
 import { createLocal, loadLocal, rolesInThisBrowser, saveLocal, type Local, type LocalRecord } from '../identity/store';
 import { parseInvoiceCsv } from '../ledger/csv';
 import { ApprovalRing, Network } from '../Network';
-import { COMPANY, Copy, ErrorLine, errText, Frame, Hash, Json, ModeFlag, Panel, Positions, Shell, signedTaz, taz, type Tone } from '../ui';
+import { applyCompanyNames, COMPANY, Copy, ErrorLine, errText, Frame, Hash, Json, ModeFlag, Panel, Positions, Shell, signedTaz, taz, type Tone } from '../ui';
 
 const STEPS = ['Ledger', 'Earlier payments', 'Position', 'Signed plan', 'Settlement', 'Receipt'] as const;
 
@@ -65,6 +65,7 @@ export function Participant({ roundId, role }: { roundId: string; role: Party })
   const [error, setError] = useState<string | null>(null);
   const [shared, setShared] = useState(false);
   const [tone, setTone] = useState<Tone>('amber');
+  applyCompanyNames(local?.invoiceSource === 'business demo selection');
 
   useEffect(() => {
     loadLocal(roundId, role).then((l) => (l ? setLocal(l) : setError('This browser has no key for this company. Open the invite link first.')));

@@ -43,7 +43,7 @@ export interface Local {
   keyPair: CryptoKeyPair;
   publicKey: string;
   invoices: Invoice[];
-  invoiceSource: 'built-in synthetic' | 'uploaded CSV';
+  invoiceSource: 'built-in synthetic' | 'uploaded CSV' | 'business demo selection';
   records: LocalRecord[];
   issuedRequest: string | null; // ZIP-321 URI once shown to A; it cannot be recalled
   sentPosition?: { position: string; address: string; signature: string };
@@ -60,11 +60,11 @@ export async function saveLocal(local: Local): Promise<void> {
 }
 
 // A new key pair per round: updating a key means starting a new round.
-export async function createLocal(membership: Membership, invoices: Invoice[]): Promise<Local> {
+export async function createLocal(membership: Membership, invoices: Invoice[], source: Local['invoiceSource'] = 'built-in synthetic', records: LocalRecord[] = []): Promise<Local> {
   const keyPair = await generateIdentity();
   const local: Local = {
     membership, keyPair, publicKey: await exportPublicKey(keyPair.publicKey),
-    invoices, invoiceSource: 'built-in synthetic', records: [], issuedRequest: null,
+    invoices, invoiceSource: source, records, issuedRequest: null,
   };
   await saveLocal(local);
   return local;
